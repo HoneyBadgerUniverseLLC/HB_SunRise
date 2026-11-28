@@ -1,3 +1,5 @@
+<p align="center"><img src="hb-classic-banner.svg" alt="HB SunRise — Recover historical Microsoft Money data; Honey Badger Universe" width="960"></p>
+
 # HB SunRise
 
 ## Resurrect your Microsoft Money files on any computer
