@@ -116,3 +116,7 @@ of truth for scope; this file is how that brief is implemented in code.
 26. **No dependencies without cause.** The engine is stdlib plus go-cabinet;
     the writers add excelize. New dependencies need a written justification in
     the commit message.
+
+## HBSS security engineering
+
+Follow [HBSS.md](HBSS.md) and the linked portfolio standard. Apply controls proportionately, record evidence and preserve existing stronger requirements.
