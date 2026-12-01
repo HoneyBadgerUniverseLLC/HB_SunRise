@@ -1,4 +1,4 @@
-<p align="center"><img src="hb-classic-banner.svg" alt="HB SunRise — Recover historical Microsoft Money data; Honey Badger Universe" width="960"></p>
+<p align="center"><img src="hb-classic-banner.svg" alt="HB SunRise — Recover historical Microsoft Money data; Honey Badger Universe LLC" width="960"></p>
 
 # HB SunRise
 

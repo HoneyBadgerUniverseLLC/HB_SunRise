@@ -130,7 +130,7 @@ the MSISAM signature check) is needed by the extractor and now lives in
   Any SunRise test strategy must keep the same split: synthetic byte-level
   tests committed, real-file tests environment-gated.
 - **Licensing.** All copied code is GPL-3.0-or-later with
-  `SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe` headers; HB SunRise
+  `SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC` headers; HB SunRise
   keeps the same license and headers.
 - **Currency table is a snapshot.** `validators.AllCurrencyNames` is the ISO
   4217 list as of the source checkout; new codes (e.g. any post-2026 ISO

@@ -123,6 +123,6 @@ exists yet; do not claim recovery support until real-file-verified.
 ## Licensing
 
 Engine and consumers are GPL-3.0-or-later with identical
-`SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe` headers; sharing the
+`SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC` headers; sharing the
 engine with Honey Ledger is license-compatible. Keep the synchronized-copy
 discipline until `hb-money-engine` is published.
