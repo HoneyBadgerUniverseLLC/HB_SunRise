@@ -2,6 +2,8 @@
 
 # HB SunRise
 
+*Honey Badger Universe LLC*
+
 ## Resurrect your Microsoft Money files on any computer
 
 **No Windows. No copy of Money. No converter. No upload.** HB SunRise reads the
