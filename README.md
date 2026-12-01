@@ -13,7 +13,7 @@ accounts and transactions in the format you choose.
 
 HB SunRise is a standalone program for resurrecting archived, obsolete Microsoft
 Money files into usable formats. It is built on the engine of
-[Honey Ledger](https://github.com/James-HoneyBadger/honey-ledger), extracted into
+[Honey Ledger](https://github.com/James-HoneyBadger/HoneyLedger), extracted into
 its own small project. It needs no server, no database and no login, it never
 changes the file it reads, and it works fully offline.
 
