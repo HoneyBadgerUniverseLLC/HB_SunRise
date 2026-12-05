@@ -52,11 +52,13 @@ type microsoftMoneyCategory struct {
 // flattened so that every split of a transaction becomes a transaction of its
 // own.
 type microsoftMoneyTransaction struct {
-	Time    time.Time
-	Type    transactionType
-	Account *microsoftMoneyAccount
-	Related *microsoftMoneyAccount
-	Amount  int64
+	Time         time.Time
+	Type         transactionType
+	Account      *microsoftMoneyAccount
+	Related      *microsoftMoneyAccount
+	Amount       int64
+	SourceHandle int64
+	SourceAmount int64
 	// Split marks a transaction that came from one fragment of a split
 	// transaction, so its provenance is never mistaken for a standalone
 	// entry.
@@ -590,7 +592,7 @@ func collectMicrosoftMoneySplitIntegrity(rows []*microsoftMoneyTransactionRow, p
 
 		if parents[row.Handle] {
 			if row.Amount < 0 {
-				totals[row.Handle] = convertMicrosoftMoneyAmount(-row.Amount)
+				totals[row.Handle] = -convertMicrosoftMoneyAmount(row.Amount)
 			} else {
 				totals[row.Handle] = convertMicrosoftMoneyAmount(row.Amount)
 			}
@@ -615,7 +617,7 @@ func collectMicrosoftMoneySplitIntegrity(rows []*microsoftMoneyTransactionRow, p
 // the related account. The amount the receiving account got is taken from its
 // own row, because it can differ from the outgoing amount when the two
 // accounts use different currencies; when the receiving row cannot be matched
-// unambiguously, the outgoing amount is used instead of inventing one.
+// unambiguously, its amount remains unknown.
 func flattenMicrosoftMoneyTransactions(rows []*microsoftMoneyTransactionRow, parents map[int64]bool, children map[int64]int64, accounts map[int64]*microsoftMoneyAccount, categories map[int64]*microsoftMoneyCategory, payees map[int64]string) ([]*microsoftMoneyTransaction, SkippedBreakdown) {
 	// Index the receiving side of every transfer: an outgoing row holds the
 	// receiving account in Link, and the receiving row holds the outgoing
@@ -624,7 +626,7 @@ func flattenMicrosoftMoneyTransactions(rows []*microsoftMoneyTransactionRow, par
 	counterparts := make(map[[2]int64][]transferCounterpart)
 
 	for _, row := range rows {
-		if row.Link == microsoftMoneyNoHandle || row.Amount <= 0 || children[row.Handle] != 0 {
+		if row.Link == microsoftMoneyNoHandle || row.Amount <= 0 || children[row.Handle] != 0 || parents[row.Handle] || row.Security != microsoftMoneyNoHandle || row.Time.IsZero() {
 			continue
 		}
 
@@ -632,6 +634,18 @@ func flattenMicrosoftMoneyTransactions(rows []*microsoftMoneyTransactionRow, par
 		counterparts[key] = append(counterparts[key], transferCounterpart{amount: row.Amount, memo: row.Memo, time: row.Time})
 	}
 
+	// Only retain a match when exactly one outgoing row claims that receiving row.
+	claims := map[*transferCounterpart]int{}
+	matched := map[*microsoftMoneyTransactionRow]*transferCounterpart{}
+	for _, row := range rows {
+		if row.Amount >= 0 || row.Link == microsoftMoneyNoHandle || parents[row.Handle] || row.Security != microsoftMoneyNoHandle || row.Time.IsZero() || accounts[row.Account] == nil || accounts[row.Link] == nil {
+			continue
+		}
+		if c := matchTransferCounterpart(row, children, counterparts); c != nil {
+			matched[row] = c
+			claims[c]++
+		}
+	}
 	transactions := make([]*microsoftMoneyTransaction, 0, len(rows))
 	var skipped SkippedBreakdown
 
@@ -666,12 +680,14 @@ func flattenMicrosoftMoneyTransactions(rows []*microsoftMoneyTransactionRow, par
 		}
 
 		transaction := &microsoftMoneyTransaction{
-			Time:        row.Time,
-			Account:     account,
-			Description: row.Memo,
-			Split:       children[row.Handle] != 0,
-			SplitParent: children[row.Handle],
-			Payee:       payees[row.Payee],
+			Time:         row.Time,
+			SourceHandle: row.Handle,
+			SourceAmount: row.Amount,
+			Account:      account,
+			Description:  row.Memo,
+			Split:        children[row.Handle] != 0,
+			SplitParent:  children[row.Handle],
+			Payee:        payees[row.Payee],
 		}
 
 		if row.Link != microsoftMoneyNoHandle {
@@ -693,15 +709,17 @@ func flattenMicrosoftMoneyTransactions(rows []*microsoftMoneyTransactionRow, par
 
 			transaction.Type = transactionTypeTransfer
 			transaction.Related = related
-			transaction.Amount = convertMicrosoftMoneyAmount(-row.Amount)
-			transaction.RelatedAmount = matchTransferCounterpartAmount(row, children, counterparts)
+			transaction.Amount = -convertMicrosoftMoneyAmount(row.Amount)
+			if c := matched[row]; c != nil && claims[c] == 1 {
+				transaction.RelatedAmount = convertMicrosoftMoneyAmount(c.amount)
+			}
 		} else {
 			if row.Amount > 0 {
 				transaction.Type = transactionTypeIncome
 				transaction.Amount = convertMicrosoftMoneyAmount(row.Amount)
 			} else {
 				transaction.Type = transactionTypeExpense
-				transaction.Amount = convertMicrosoftMoneyAmount(-row.Amount)
+				transaction.Amount = -convertMicrosoftMoneyAmount(row.Amount)
 			}
 
 			if category, exists := categories[row.Category]; exists {
@@ -721,8 +739,15 @@ func flattenMicrosoftMoneyTransactions(rows []*microsoftMoneyTransactionRow, par
 // receiving row matches. A split fragment never receives a whole transfer, so
 // no amount is taken from one.
 func matchTransferCounterpartAmount(row *microsoftMoneyTransactionRow, children map[int64]int64, counterparts map[[2]int64][]transferCounterpart) int64 {
+	if c := matchTransferCounterpart(row, children, counterparts); c != nil {
+		return convertMicrosoftMoneyAmount(c.amount)
+	}
+	return 0
+}
+
+func matchTransferCounterpart(row *microsoftMoneyTransactionRow, children map[int64]int64, counterparts map[[2]int64][]transferCounterpart) *transferCounterpart {
 	if children[row.Handle] != 0 {
-		return 0
+		return nil
 	}
 
 	candidates := counterparts[[2]int64{row.Link, row.Account}]
@@ -735,27 +760,33 @@ func matchTransferCounterpartAmount(row *microsoftMoneyTransactionRow, children 
 	}
 
 	if len(sameDay) == 0 {
-		return 0
+		return nil
 	}
 
 	if len(sameDay) == 1 && sameDay[0].amount > 0 {
-		return convertMicrosoftMoneyAmount(sameDay[0].amount)
+		return sameDay[0]
 	}
 
 	// Several receiving rows on the same day: only a memo that agrees with the
 	// outgoing row tells them apart. Without it the source amount is kept
 	// rather than guessing.
 	if row.Memo == "" {
-		return 0
+		return nil
 	}
 
+	var matched *transferCounterpart
 	for _, candidate := range sameDay {
 		if candidate.memo == row.Memo && candidate.amount > 0 {
-			return convertMicrosoftMoneyAmount(candidate.amount)
+			if matched != nil {
+				return nil
+			}
+			matched = candidate
 		}
 	}
-
-	return 0
+	if matched != nil {
+		return matched
+	}
+	return nil
 }
 
 // sameMoneyDay reports whether two Money rows fall on the same day, since a
@@ -775,9 +806,11 @@ func trimMicrosoftMoneyText(text string) string {
 func convertMicrosoftMoneyAmount(amount int64) int64 {
 	divisor := int64(microsoftMoneyAmountScale / 100)
 
-	if amount < 0 {
-		return -((-amount + divisor/2) / divisor)
+	q, r := amount/divisor, amount%divisor
+	if r >= divisor/2 {
+		q++
+	} else if r <= -divisor/2 {
+		q--
 	}
-
-	return (amount + divisor/2) / divisor
+	return q
 }

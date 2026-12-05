@@ -40,6 +40,9 @@ type ExtractedTransaction struct {
 	Account  string
 	Currency string
 	Amount   int64
+	// SourceHandle and SourceAmount preserve the original TRN handle and signed 1/10000 units.
+	SourceHandle int64
+	SourceAmount int64
 	// Split marks a transaction that came from one fragment of a split
 	// transaction, preserving its provenance.
 	Split            bool
@@ -230,16 +233,18 @@ func ExtractMicrosoftMoneyDataWithOptions(ctx Context, data []byte, options Extr
 
 	for _, transaction := range moneyData.Transactions {
 		extracted := ExtractedTransaction{
-			Time:        transaction.Time,
-			Account:     transaction.Account.Name,
-			Currency:    transaction.Account.Currency,
-			Amount:      transaction.Amount,
-			Split:       transaction.Split,
-			splitParent: transaction.SplitParent,
-			Category:    transaction.Category,
-			SubCategory: transaction.SubCategory,
-			Memo:        transaction.Description,
-			Payee:       transaction.Payee,
+			Time:         transaction.Time,
+			Account:      transaction.Account.Name,
+			Currency:     transaction.Account.Currency,
+			Amount:       transaction.Amount,
+			SourceHandle: transaction.SourceHandle,
+			SourceAmount: transaction.SourceAmount,
+			Split:        transaction.Split,
+			splitParent:  transaction.SplitParent,
+			Category:     transaction.Category,
+			SubCategory:  transaction.SubCategory,
+			Memo:         transaction.Description,
+			Payee:        transaction.Payee,
 		}
 
 		switch transaction.Type {

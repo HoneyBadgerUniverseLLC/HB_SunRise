@@ -22,13 +22,14 @@ export interface AccountView {
 }
 
 export interface TransactionView {
+ index: number
   time: string
   type: string
   account: string
   currency: string
-  amount: number
+  amount: string
   transferAccount: string
-  transferAmount: number
+  transferAmount: string
   category: string
   subCategory: string
   memo: string
@@ -39,16 +40,16 @@ export interface TransactionView {
 export interface CategorySummaryView {
   path: string
   count: number
-  expense: number
-  income: number
+  expense: string
+  income: string
 }
 
 export interface TransferView {
   date: string
   account: string
   transferAccount: string
-  amount: number
-  transferAmount: number
+  amount: string
+  transferAmount: string
   matched: boolean
   memo: string
 }
@@ -58,7 +59,7 @@ export interface SplitView {
   account: string
   category: string
   subCategory: string
-  amount: number
+  amount: string
   memo: string
 }
 
@@ -68,7 +69,7 @@ export interface FindingView {
   account: string
   transferAccount: string
   time: string
-  amount: number
+  amount: string
   message: string
 }
 
@@ -99,8 +100,8 @@ export interface ExtractionView {
 export interface PayeeSummaryView {
   name: string
   count: number
-  expense: number
-  income: number
+  expense: string
+  income: string
 }
 
 export interface ValidationSummaryView {
@@ -108,8 +109,8 @@ export interface ValidationSummaryView {
   incomeCount: number
   expenseCount: number
   transferCount: number
-  incomeTotal: number
-  expenseTotal: number
+  incomeTotal: string
+  expenseTotal: string
   earliest: string
   latest: string
 }

@@ -37,9 +37,9 @@ export function monthlySeries(transactions: TransactionView[]): MonthlyPoint[] {
     }
 
     if (transaction.type === 'Income') {
-      point.income += transaction.amount
+      point.income += Number(transaction.amount)
     } else if (transaction.type === 'Expense') {
-      point.expense += transaction.amount
+      point.expense += Number(transaction.amount)
     }
   }
 
@@ -54,7 +54,7 @@ export function spendingByCategory(transactions: TransactionView[], limit: numbe
     if (transaction.type !== 'Expense') continue
 
     const path = [transaction.category, transaction.subCategory].filter(Boolean).join(' / ') || '(uncategorized)'
-    totals.set(path, (totals.get(path) ?? 0) + transaction.amount)
+    totals.set(path, (totals.get(path) ?? 0) + Number(transaction.amount))
   }
 
   return [...totals.entries()]
@@ -70,7 +70,7 @@ export function spendingByPayee(transactions: TransactionView[], limit: number):
   for (const transaction of transactions) {
     if (transaction.type !== 'Expense' || !transaction.payee) continue
 
-    totals.set(transaction.payee, (totals.get(transaction.payee) ?? 0) + transaction.amount)
+    totals.set(transaction.payee, (totals.get(transaction.payee) ?? 0) + Number(transaction.amount))
   }
 
   return [...totals.entries()]

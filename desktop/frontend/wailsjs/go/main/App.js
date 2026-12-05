@@ -37,3 +37,10 @@ export function RecentFiles() {
 export function SaveFileDialog(arg1) {
   return window['go']['main']['App']['SaveFileDialog'](arg1);
 }
+
+export function ExportFiltered(arg1,arg2,arg3,arg4) {
+  return window['go']['main']['App']['ExportFiltered'](arg1,arg2,arg3,arg4);
+}
+export function SetPrivateSession(arg1) {
+  return window['go']['main']['App']['SetPrivateSession'](arg1);
+}

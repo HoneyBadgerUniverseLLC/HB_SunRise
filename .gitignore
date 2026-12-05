@@ -9,3 +9,5 @@ desktop/frontend/dist/
 
 # Wails build cache
 desktop/frontend/package.json.md5
+
+.DS_Store

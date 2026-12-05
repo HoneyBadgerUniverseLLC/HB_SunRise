@@ -57,6 +57,7 @@ hb-sunrise -dry-run "2026_11_21_Backup.mbf"   # see what it holds before exporti
 |--------|---------|
 | `-f`   | Formats, comma separated, or `all` |
 | `-o`   | Output folder, created if it does not exist (default: next to the input file) |
+| `-manifest` | Write a private provenance JSON sidecar for each export |
 | `-dry-run` | Print the account count, transaction count, date range and skipped rows, then exit without writing files |
 | `-list` | List the formats and their keys |
 | `-version` | Print the version; a downloaded binary reports the release it came from |
@@ -71,8 +72,7 @@ could not be read, extracted or written, and `2` for a bad option or format name
 ## First-run security warnings
 
 The release binaries are not signed, so the first run of a downloaded binary
-is stopped by the operating system. Both warnings appear because the project
-has no paid code-signing certificate, not because the program is dangerous.
+is stopped by the operating system. These warnings indicate that the publisher has not been verified. Check the release checksums and source before deciding whether to run a binary.
 
 - **macOS**: Gatekeeper blocks the download. Remove the quarantine mark and
   run it — `xattr -d com.apple.quarantine ./hb-sunrise-darwin-amd64` (use
@@ -106,6 +106,22 @@ Text fields (memos, names, categories) that start with a formula character
 CSV outputs, so a memo cannot run as a formula when the file is opened in a
 spreadsheet. XLSX cells are stripped of the control characters a cell cannot
 hold; QIF memos are written on one line.
+
+## Source protection and provenance
+
+The desktop ledger uses exact integer strings and currency-scoped totals.
+Filtered CSV, TSV and JSON exports preserve the selected source rows; all-account
+metadata and source-wide skipped counts remain in the export context.
+Private session mode hides and stops recording recent file paths until disabled;
+it does not erase existing history or exported files. The text-size and theme
+preferences are stored locally.
+
+Source reads are limited to regular files of at most 512 MiB. Set
+`HB_SUNRISE_MAX_SOURCE_BYTES` to a smaller positive byte limit if needed.
+Desktop exports include a separate `.manifest.json` file; CLI exports
+include it when `-manifest` is selected. It records source and export hashes,
+validation counts and original signed four-decimal transaction amounts with
+source handles. The manifest is sensitive financial data; keep it private.
 
 ## What is left out
 
