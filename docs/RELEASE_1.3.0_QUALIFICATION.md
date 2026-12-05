@@ -30,6 +30,14 @@ not a release approval or HBSS certification.
 - Frontend regression tests: passed (8 tests).
 - Offline source check and Git whitespace check: passed.
 - Native arm64 production executable: built successfully.
+- Maintainer confirmed initial macOS desktop startup and operation; full
+  workflow and real-file qualification remain outstanding.
+- Echo indirect dependency updated from 4.16.1 to 4.16.3; desktop race tests
+  and vet passed afterward. One advisory identifies this as the patched
+  version; the other lists no patched version despite a vulnerable range
+  ending at 4.16.2. Recheck advisory status before release.
+- Snapcraft build and review checks configured for AMD64 and ARM64.
+  Installed graphical behavior has not yet been qualified.
 
 ## Release gates
 

@@ -2,6 +2,7 @@
 name: Snap packages
 on:
   push:
+    tags: ['v*']
     paths:
       - 'snap/**'
       - '.github/workflows/snap.yml'
@@ -28,26 +29,47 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
+      - name: Select package version and grade
+        id: version
+        shell: bash
+        run: |
+          version=1.3.0-dev
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "Expected a numeric release tag" >&2
+              exit 1
+            fi
+            version="${GITHUB_REF_NAME#v}"
+            sed -i "s/^version:.*/version: '$version'/;s/^grade: devel$/grade: stable/" snap/snapcraft.yaml
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build snap
         id: snap
         uses: canonical/action-build@v1
         with:
           snapcraft-args: --platform ${{ matrix.arch }}
-      - name: Upload build for manual qualification
-        uses: actions/upload-artifact@v4
-        with:
-          name: hb-sunrise-snap-${{ matrix.arch }}
-          path: ${{ steps.snap.outputs.snap }}
-          if-no-files-found: error
       - name: Install and smoke-test CLI
         env:
           SNAP_FILE: ${{ steps.snap.outputs.snap }}
+          EXPECTED_VERSION: ${{ steps.version.outputs.version }}
         run: |
           sudo snap install --dangerous "$SNAP_FILE"
-          snap run hb-sunrise.cli -version | grep -F '1.3.0-dev'
+          snap run hb-sunrise.cli -version | grep -F "$EXPECTED_VERSION"
           snap run hb-sunrise.cli -help
           snap connections hb-sunrise
           if snap connections hb-sunrise | awk '$1 == "network" || $1 == "network-bind" {found=1} END {exit !found}'; then
             echo "Unexpected network interface" >&2
             exit 1
           fi
+      - name: Store review checks
+        env:
+          SNAP_FILE: ${{ steps.snap.outputs.snap }}
+        run: |
+          sudo snap install review-tools
+          review-tools.snap-review "$SNAP_FILE"
+      - name: Upload tested snap for manual qualification
+        uses: actions/upload-artifact@v4
+        with:
+          name: hb-sunrise-snap-${{ matrix.arch }}
+          path: ${{ steps.snap.outputs.snap }}
+          if-no-files-found: error

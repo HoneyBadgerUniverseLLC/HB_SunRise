@@ -35,6 +35,14 @@ CLI. To build it from source, run
 [docs/BUILDING_HB_SUNRISE.md](docs/BUILDING_HB_SUNRISE.md)). The CLI below
 remains fully supported.
 
+## Ubuntu and other snap-enabled systems
+
+Snap packaging for AMD64 and ARM64 is under qualification. The package will
+include the desktop application and the CLI with strict confinement and no
+network interface. See [Snap distribution](docs/SNAP_STORE.md) for build
+status, file access limitations and installation tests. A public Store
+listing is not yet available.
+
 ## Using it
 
 Double-click the program and answer the questions in the window:
