@@ -168,3 +168,5 @@ of that project and of the HB Money Extractor program this code is derived from,
 and [docs/BUILDING_HB_SUNRISE.md](docs/BUILDING_HB_SUNRISE.md) for the roadmap
 from this extractor to the full HB SunRise vision — reconstructing Microsoft
 Money files, not only reading them.
+
+Part of the [Honey Badger Universe workshop](https://github.com/James-HoneyBadger/James-HoneyBadger#philosophy--open-source-commitment). Built for curiosity; shared for anyone interested.
