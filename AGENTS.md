@@ -120,3 +120,5 @@ of truth for scope; this file is how that brief is implemented in code.
 ## HBSS security engineering
 
 Follow [HBSS.md](HBSS.md) and the linked portfolio standard. Apply controls proportionately, record evidence and preserve existing stronger requirements.
+
+Follow the [HB style standard](https://github.com/HoneyBadgerUniverseLLC/.github/blob/main/STYLE-STANDARD.md): straightforward code, concise READMEs, and complete documentation where needed.
