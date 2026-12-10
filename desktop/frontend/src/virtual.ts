@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Virtualized list rendering: only the rows in the viewport exist in the DOM,
 // so a 40,000-row file scrolls as smoothly as a 40-row one.
 

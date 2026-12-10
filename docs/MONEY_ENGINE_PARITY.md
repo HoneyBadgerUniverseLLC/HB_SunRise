@@ -7,16 +7,11 @@ adapter files are explicitly excluded. New shared files are detected automatical
 
 ## Coordinated changes
 
-1. Make and test the decoder change in both working trees.
-2. Run the decoder regression suite in each: `go test -race ./pkg/converters/msmoney/...`.
-3. Run `python3 scripts/check-money-engine.py --update` in each checkout.
-4. Run `python3 scripts/check-money-engine.py --peer /path/to/other/checkout`.
-5. Review both manifests and source changes, then merge the paired PRs.
+1. Make and test changes in HB SunRise, the authoritative upstream.
+2. Run `go test -race ./pkg/converters/msmoney/...` and regenerate the reviewed manifest with `python3 scripts/check-money-engine.py --update`.
+3. Merge only after upstream CI passes. Honey Ledger imports the pinned application tree and shared engine, retaining its own importer adapters; downstream CI must pass before promotion.
+4. Investigate persistent parity failures; never update just the fingerprint to conceal divergence.
 
-CI checks the local manifest on every normal CI run. A separate daily or manually
-triggered workflow checks both public main branches for divergence. It may flag
-a temporary mismatch while a coordinated pair of PRs is being merged; do not
-silence a persistent mismatch by regenerating only one manifest.
 
 The fingerprint is a source parity check, not a proof of financial correctness.
 Synthetic fixtures, genuine Money files, and balance reconciliation are still

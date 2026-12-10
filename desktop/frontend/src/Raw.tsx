@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
+// SPDX-License-Identifier: GPL-3.0-or-later
 // The raw database inspection workspace: header, page map, table catalog,
 // schemas and raw record pages, straight from the MSISAM engine.
 

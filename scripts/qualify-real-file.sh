@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Run locally only; do not put the sample in the repository.
 set -eu
 cd "$(dirname "$0")/.."

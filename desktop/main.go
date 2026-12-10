@@ -32,7 +32,8 @@ func main() {
 		Bind: []interface{}{
 			app,
 		},
-		Windows: &windows.Options{},
+		Windows:     &windows.Options{},
+		DragAndDrop: &options.DragAndDrop{EnableFileDrop: true},
 	})
 
 	if err != nil {
