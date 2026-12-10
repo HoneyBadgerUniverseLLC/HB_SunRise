@@ -765,7 +765,11 @@ func (a *App) Inspect(path string) (*inspectionView, error) {
 		return nil, fmt.Errorf("cannot read the file: %w", err)
 	}
 
-	database, err := msisam.Open(data)
+	databaseData, err := msmoney.UnwrapMicrosoftMoneyDatabase(appContext{Context: context.Background()}, data)
+	if err != nil {
+		return nil, describeExtractionError(err)
+	}
+	database, err := msisam.Open(databaseData)
 
 	if err != nil {
 		kind := msmoney.ErrDataFileNotReadable
@@ -780,7 +784,7 @@ func (a *App) Inspect(path string) (*inspectionView, error) {
 	}
 
 	a.inspectMu.Lock()
-	a.inspection = &inspectionSession{data: data, database: database}
+	a.inspection = &inspectionSession{data: databaseData, database: database}
 	a.inspectMu.Unlock()
 
 	hash := sha256.Sum256(data)

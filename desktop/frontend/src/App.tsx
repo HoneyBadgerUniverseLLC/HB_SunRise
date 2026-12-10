@@ -1,5 +1,7 @@
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
+// SPDX-License-Identifier: GPL-3.0-or-later
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { EventsOn } from '../wailsjs/runtime/runtime'
+import { EventsOn, OnFileDrop, OnFileDropOff } from '../wailsjs/runtime/runtime'
 import {
   OpenFileDialog,
   OpenPath,
@@ -30,6 +32,8 @@ const FORMATS: { key: string; name: string }[] = [
 ]
 
 function amountOf(amount: string | number): string { const exact=exactMinor(amount); return exact===null ? "Unsafe amount" : formatMinor(exact) }
+
+const count = (value: number) => value.toLocaleString()
 
 function humanSize(size: number): string {
   if (size < 1024) return `${size} B`
@@ -105,15 +109,13 @@ export default function App() {
     if (path) await open(path)
   }, [open])
 
-  const onDrop = useCallback(
-    (event: React.DragEvent) => {
-      event.preventDefault()
-      const file = event.dataTransfer.files[0] as (File & { path?: string }) | undefined
-      const path = file?.path
+  useEffect(() => {
+    OnFileDrop((_x, _y, paths) => {
+      const path = paths.find((item) => /\.(mny|mbf)$/i.test(item))
       if (path) void open(path)
-    },
-    [open],
-  )
+    }, false)
+    return () => OnFileDropOff()
+  }, [open])
 
   const exportTo = useCallback(async () => {
     if (!view) return
@@ -212,21 +214,22 @@ export default function App() {
     view === null || (view.diagnostics.CorruptRows === 0 && view.diagnostics.UnresolvedRows === 0 && view.diagnostics.CorruptDefinitions === 0 && view.diagnostics.UnknownCatalogEntries === 0)
 
   return (
-    <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={onDrop}>
+    <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">☀</span>
+          <span className="brand-mark" aria-hidden="true">☀</span>
           <div>
             <h1>HB SunRise</h1>
             <p>Microsoft Money workstation</p>
           </div>
         </div>
 
-        <nav>
+        <nav aria-label="Workspaces">
           {workspaceOrder.map((key, index) => (
             <button
               key={key}
               className={tab === key ? 'nav active' : 'nav'}
+              aria-current={tab === key ? 'page' : undefined}
               disabled={!view && key !== 'overview'}
               title={key === 'overview' ? 'Ctrl+1' : key === 'raw' ? 'Ctrl+0' : `Ctrl+${index + 1}`}
               onClick={() => setTab(key)}>
@@ -269,7 +272,7 @@ export default function App() {
 
       <main className="content">
         {!view && (
-          <section className="hero" onDragOver={(e) => e.preventDefault()}>
+          <section className="hero">
             <div className="hero-card">
               <h1>Open a Microsoft Money file</h1>
               <p className="muted">
@@ -307,12 +310,11 @@ export default function App() {
               <div>
                 <h1>{view.file.name}</h1>
                 <p className="muted">
-                  {humanSize(view.file.size)} · extracted in {view.elapsed} · {view.accounts.length} accounts · {view.transactions.length}{' '}
-                  transactions · {view.skipped} rows left out
+                  {humanSize(view.file.size)} · extracted in {view.elapsed}
                 </p>
               </div>
               <div className="filebar-actions">
-                <select value={exportKey} onChange={(e) => setExportKey(e.target.value)}>
+                <select aria-label="Export format" value={exportKey} onChange={(e) => setExportKey(e.target.value)}>
                   {FORMATS.map((format) => (
                     <option key={format.key} value={format.key}>
                       {format.name}
@@ -339,42 +341,36 @@ export default function App() {
             )}
 
             {tab === 'overview' && (
-              <section className="grid">
-                <div className="card wide">
-                  <h2>File</h2>
-                  <dl>
-                    <dt>Path</dt>
-                    <dd>{view.file.path}</dd>
-                    <dt>Size</dt>
-                    <dd>{humanSize(view.file.size)}</dd>
-                    <dt>SHA-256</dt>
-                    <dd className="mono">{view.file.sha256}</dd>
-                  </dl>
+              <section className="grid overview-grid" aria-label="Extraction overview">
+                <div className="card wide overview-summary">
+                  <h2>Extraction overview</h2>
+                  <div className="metrics">
+                    <div className="metric"><span>Accounts</span><strong>{count(view.accounts.length)}</strong></div>
+                    <div className="metric"><span>Transactions</span><strong>{count(view.transactions.length)}</strong></div>
+                    <div className="metric"><span>Rows left out</span><strong>{count(view.skipped)}</strong></div>
+                  </div>
                 </div>
                 <div className="card">
-                  <h2>Contents</h2>
-                  <dl>
-                    <dt>Accounts</dt>
-                    <dd>{view.accounts.length}</dd>
-                    <dt>Transactions</dt>
-                    <dd>{view.transactions.length}</dd>
-                    <dt>Rows left out</dt>
-                    <dd>{view.skipped > 0 ? `${view.skipped} — ${view.skippedReasons.join(', ')}` : '0'}</dd>
-                  </dl>
+                  <h2>Excluded rows</h2>
+                  <p className="muted small">Source rows excluded from the transaction extraction.</p>
+                  {view.skipped > 0 ? <ul className="reason-list">{view.skippedReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>No rows excluded.</p>}
                 </div>
                 <div className="card">
-                  <h2>Validation</h2>
-                  <dl>
-                    <dt>Confirmed</dt>
-                    <dd>{confirmed}</dd>
-                    <dt>Uncertain</dt>
-                    <dd>{uncertain}</dd>
-                    <dt>Informational</dt>
-                    <dd>{view.validation.length - confirmed - uncertain}</dd>
+                  <h2>Validation findings</h2>
+                  <dl className="validation-counts">
+                    <dt>Confirmed</dt><dd className="severity-confirmed">{count(confirmed)}</dd>
+                    <dt>Uncertain</dt><dd className="severity-uncertain">{count(uncertain)}</dd>
+                    <dt>Informational</dt><dd>{count(view.validation.length - confirmed - uncertain)}</dd>
                   </dl>
-                  <button className="link" onClick={() => setTab('validation')}>
-                    Open the report →
-                  </button>
+                  <button className="secondary report-link" onClick={() => setTab('validation')}>Open validation report →</button>
+                </div>
+                <div className="card wide file-details">
+                  <h2>Source file</h2>
+                  <dl>
+                    <dt>Path</dt><dd>{view.file.path}</dd>
+                    <dt>Size</dt><dd>{humanSize(view.file.size)}</dd>
+                    <dt>SHA-256</dt><dd className="mono">{view.file.sha256}</dd>
+                  </dl>
                 </div>
               </section>
             )}
@@ -433,21 +429,23 @@ export default function App() {
                 </div>
                 {ledgerFilter.from && ledgerFilter.through && ledgerFilter.from > ledgerFilter.through && <p className="warn">The start date is after the end date.</p>}
                 <p className="muted small">Account filtering includes transfers into or out of the account. Amounts are source-row amounts, not account balances. The main Export button writes the entire extraction.</p>
- <button disabled={!transactions.length || !["csv","tsv","json"].includes(exportKey)} onClick={async()=>{try{const path=await SaveFileDialog(exportKey);if(path){await ExportFiltered(path,exportKey,view.file.sha256,transactions.map(t=>t.index));setExportNote("Filtered export and manifest written.")}}catch(err){setExportNote("Export failed: "+err)}}}>Export filtered rows ({transactions.length})</button>
+ <button className="secondary filtered-export" disabled={!transactions.length || !["csv","tsv","json"].includes(exportKey)} onClick={async()=>{try{const path=await SaveFileDialog(exportKey);if(path){await ExportFiltered(path,exportKey,view.file.sha256,transactions.map(t=>t.index));setExportNote("Filtered export and manifest written.")}}catch(err){setExportNote("Export failed: "+err)}}}>Export filtered rows ({transactions.length})</button>
                 <div className="card">
                   <h2>Filtered cash flow (excluding transfers)</h2>
                   {ledgerTotals.length === 0 && <p className="muted">No income or expense rows in this selection.</p>}
                   {ledgerTotals.map(total => <p key={total.currency} className="mono">{total.currency || 'Unknown currency'} · {total.valid ? `Income ${formatMinor(total.income)} · Expense ${formatMinor(total.expense)} · Net ${formatMinor(total.income - total.expense)}` : 'Totals unavailable: amount exceeds safe integer precision or currency is unknown'}</p>)}
                 </div>
+                <div className="virt-scroll" role="region" aria-label="Transaction list, scroll horizontally for all columns" tabIndex={0}>
+                <div className="virt-grid">
                 <div className="virt-head">
-                  <span className="sortable" onClick={() => setSort({ field: 'time', dir: sort.field === 'time' ? ((sort.dir * -1) as 1 | -1) : 1 })}>
+                  <button className="sortable sort-button" onClick={() => setSort({ field: 'time', dir: sort.field === 'time' ? ((sort.dir * -1) as 1 | -1) : 1 })}>
                     Date {sort.field === 'time' ? (sort.dir === 1 ? '↑' : '↓') : ''}
-                  </span>
+                  </button>
                   <span>Type</span>
                   <span>Account</span>
-                  <span className="amount sortable" onClick={() => setSort({ field: 'amount', dir: sort.field === 'amount' ? ((sort.dir * -1) as 1 | -1) : 1 })}>
+                  <button className="amount sortable sort-button" onClick={() => setSort({ field: 'amount', dir: sort.field === 'amount' ? ((sort.dir * -1) as 1 | -1) : 1 })}>
                     Amount {sort.field === 'amount' ? (sort.dir === 1 ? '↑' : '↓') : ''}
-                  </span>
+                  </button>
                   <span>Transfer</span>
                   <span>Category</span>
                   <span>Payee</span>
@@ -462,7 +460,7 @@ export default function App() {
                           <span className={`chip ${t.type.toLowerCase()}`}>{t.type}</span>
                           {t.split && <span className="chip" title="Split transaction fragment">split</span>}
                         </span>
-                        <span>{t.account}</span>
+                        <span title={t.account}>{t.account}</span>
                         <span className="mono amount">{exactMinor(t.amount) !== null ? amountOf(t.amount) : 'Unsafe amount'} {t.currency || '?'}</span>
                         <span>
                           {t.transferAccount && (
@@ -477,11 +475,13 @@ export default function App() {
                           {t.category && t.subCategory && <span className="muted"> / {t.subCategory}</span>}
                           {!t.category && t.subCategory && <span>{t.subCategory}</span>}
                         </span>
-                        <span>{t.payee}</span>
-                        <span className="muted">{t.memo}</span>
+                        <span title={t.payee}>{t.payee}</span>
+                        <span className="muted" title={t.memo}>{t.memo}</span>
                       </div>
                     ))}
                   </div>
+                </div>
+                </div>
                 </div>
               </section>
             )}

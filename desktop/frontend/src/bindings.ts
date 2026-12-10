@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Shapes of the data the Go backend returns. The runtime functions themselves
 // live in the generated wailsjs modules next to this file.
 

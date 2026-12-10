@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
+// SPDX-License-Identifier: GPL-3.0-or-later
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor } from '../src/ledger.ts'
