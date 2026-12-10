@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: hb-sunrise
+title: HB SunRise
+base: core24
+version: '1.3.0-dev'
+summary: Recover historical Microsoft Money financial records
+description: |
+  HB SunRise is an offline, open-source utility for reading supported
+  Microsoft Money (.mny and .mbf) archives without Microsoft Money.
+  Browse accounts and transactions, inspect source records, validate
+  recovered data and export to CSV, TSV, Excel, JSON, QIF and Honey Ledger CSV.
+  The original archive is read-only. Some older formats, password-protected
+  archives and investment records are not supported.
+  Includes a desktop application and a separate command-line tool.
+license: GPL-3.0-or-later
+grade: devel
+confinement: strict
+website: https://github.com/James-HoneyBadger/HB_SunRise
+source-code: https://github.com/James-HoneyBadger/HB_SunRise
+issues: https://github.com/James-HoneyBadger/HB_SunRise/issues
+icon: snap/gui/hb-sunrise.svg
+platforms:
+  amd64:
+    build-on: [amd64]
+    build-for: [amd64]
+  arm64:
+    build-on: [arm64]
+    build-for: [arm64]
+apps:
+  hb-sunrise:
+    command: bin/hb-sunrise-desktop
+    extensions: [gnome]
+    plugs: [home, removable-media]
+  cli:
+    command: bin/hb-sunrise-cli
+    plugs: [home, removable-media]
+parts:
+  sunrise:
+    plugin: nil
+    source: .
+    build-snaps:
+      - go/latest/stable
+      - node/22/stable
+    build-packages:
+      - build-essential
+      - pkg-config
+      - git
+    build-environment:
+      - GOTOOLCHAIN: auto
+    override-build: |
+      set -eu
+      export PATH="/snap/bin:$PATH"
+      export GOMODCACHE="$CRAFT_PART_BUILD/.gomodcache"
+      export GOCACHE="$CRAFT_PART_BUILD/.gocache"
+      version="$(craftctl get version)"
+      install -d "$CRAFT_PART_INSTALL/bin"
+      CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags "-s -w -X main.version=$version" -o "$CRAFT_PART_INSTALL/bin/hb-sunrise-cli" ./cmd/hb-sunrise
+      cd desktop
+      npm --prefix frontend ci
+      npm --prefix frontend run build
+      CGO_ENABLED=1 go build -mod=readonly -trimpath -tags production,webkit2_41 -ldflags "-s -w" -o "$CRAFT_PART_INSTALL/bin/hb-sunrise-desktop" .

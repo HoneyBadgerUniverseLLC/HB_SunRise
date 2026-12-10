@@ -7,7 +7,7 @@
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "Honey Badger Universe",
-    "email": "James-HoneyBadger@users.noreply.github.com"
+    "name": "Honey Badger Universe LLC",
+    "email": "james@amiga-fan.net"
   }
 }

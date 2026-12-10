@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>HB SunRise</title>
+  <rect x="8" y="8" width="240" height="240" rx="38" fill="#536b79"/>
+  <circle cx="128" cy="114" r="54" fill="#d7b978"/>
+  <path d="M40 143h176v58H40z" fill="#f5f3eb"/>
+  <path d="M40 143h176M60 165h136M60 183h136M101 151v42M155 151v42" stroke="#536b79" stroke-width="6" fill="none"/>
+  <path d="M128 35v17M64 58l13 13M192 58l-13 13M39 111h18M199 111h18" stroke="#f5f3eb" stroke-width="6" stroke-linecap="round"/>
+</svg>

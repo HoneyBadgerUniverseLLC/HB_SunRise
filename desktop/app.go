@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Package main is the HB SunRise desktop application: the graphical client of
@@ -14,6 +14,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/James-HoneyBadger/hb-sunrise/pkg/archiveio"
+	"github.com/James-HoneyBadger/hb-sunrise/pkg/provenance"
+	"math"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -42,13 +45,14 @@ type accountView struct {
 // transactionView is one transaction as the window shows it. The amount is in
 // hundredths; the window formats it.
 type transactionView struct {
+	Index           int    `json:"index"`
 	Time            string `json:"time"`
 	Type            string `json:"type"`
 	Account         string `json:"account"`
 	Currency        string `json:"currency"`
-	Amount          int64  `json:"amount"`
+	Amount          int64  `json:"amount,string"`
 	TransferAccount string `json:"transferAccount"`
-	TransferAmount  int64  `json:"transferAmount"`
+	TransferAmount  int64  `json:"transferAmount,string"`
 	Category        string `json:"category"`
 	SubCategory     string `json:"subCategory"`
 	Memo            string `json:"memo"`
@@ -63,7 +67,7 @@ type findingView struct {
 	Account         string `json:"account"`
 	TransferAccount string `json:"transferAccount"`
 	Time            string `json:"time"`
-	Amount          int64  `json:"amount"`
+	Amount          int64  `json:"amount,string"`
 	Message         string `json:"message"`
 }
 
@@ -96,16 +100,16 @@ type extractionView struct {
 type categorySummaryView struct {
 	Path    string `json:"path"`
 	Count   int    `json:"count"`
-	Expense int64  `json:"expense"`
-	Income  int64  `json:"income"`
+	Expense int64  `json:"expense,string"`
+	Income  int64  `json:"income,string"`
 }
 
 // payeeSummaryView aggregates the transactions of one payee.
 type payeeSummaryView struct {
 	Name    string `json:"name"`
 	Count   int    `json:"count"`
-	Expense int64  `json:"expense"`
-	Income  int64  `json:"income"`
+	Expense int64  `json:"expense,string"`
+	Income  int64  `json:"income,string"`
 }
 
 // validationSummaryView carries the report's calculated counts and totals for
@@ -115,8 +119,8 @@ type validationSummaryView struct {
 	IncomeCount      int    `json:"incomeCount"`
 	ExpenseCount     int    `json:"expenseCount"`
 	TransferCount    int    `json:"transferCount"`
-	IncomeTotal      int64  `json:"incomeTotal"`
-	ExpenseTotal     int64  `json:"expenseTotal"`
+	IncomeTotal      int64  `json:"incomeTotal,string"`
+	ExpenseTotal     int64  `json:"expenseTotal,string"`
 	Earliest         string `json:"earliest"`
 	Latest           string `json:"latest"`
 }
@@ -126,8 +130,8 @@ type transferView struct {
 	Date            string `json:"date"`
 	Account         string `json:"account"`
 	TransferAccount string `json:"transferAccount"`
-	Amount          int64  `json:"amount"`
-	TransferAmount  int64  `json:"transferAmount"`
+	Amount          int64  `json:"amount,string"`
+	TransferAmount  int64  `json:"transferAmount,string"`
 	// Matched reports whether the receiving side's amount was matched from
 	// its own row; when false, the source amount was used for both sides.
 	Matched bool   `json:"matched"`
@@ -140,7 +144,7 @@ type splitView struct {
 	Account     string `json:"account"`
 	Category    string `json:"category"`
 	SubCategory string `json:"subCategory"`
-	Amount      int64  `json:"amount"`
+	Amount      int64  `json:"amount,string"`
 	Memo        string `json:"memo"`
 }
 
@@ -179,7 +183,11 @@ type App struct {
 	// inspectMu serializes the raw inspection session: a Database memoizes
 	// pages on first use and is documented as not thread-safe, and Wails calls
 	// each bound method on its own goroutine.
-	inspectMu sync.Mutex
+	inspectMu      sync.Mutex
+	sessionMu      sync.Mutex
+	cancelMu       sync.Mutex
+	recentMu       sync.Mutex
+	privateSession bool
 }
 
 // NewApp returns the application the window binds.
@@ -208,20 +216,24 @@ func (a *App) OpenFileDialog() (string, error) {
 // OpenPath reads, extracts and validates the Money file at path, reporting
 // progress to the window as it goes. The previous session is replaced.
 func (a *App) OpenPath(path string) (*extractionView, error) {
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
 	if strings.TrimSpace(path) == "" {
 		return nil, errors.New("no file selected")
 	}
 
 	start := time.Now()
-	data, err := os.ReadFile(path)
+	data, err := archiveio.Read(path)
 
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the file: %w", err)
 	}
 
 	cancellable, cancel := context.WithCancel(a.ctx)
+	a.cancelMu.Lock()
 	a.cancel = cancel
-	defer cancel()
+	a.cancelMu.Unlock()
+	defer func() { cancel(); a.cancelMu.Lock(); a.cancel = nil; a.cancelMu.Unlock() }()
 
 	ctx := appContext{Context: cancellable}
 
@@ -283,8 +295,9 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 		})
 	}
 
-	for _, transaction := range extracted.Transactions {
+	for i, transaction := range extracted.Transactions {
 		view.Transactions = append(view.Transactions, transactionView{
+			Index:           i,
 			Time:            transaction.Time.Format("2006-01-02"),
 			Type:            transaction.Type,
 			Account:         transaction.Account,
@@ -320,9 +333,9 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 		view.Categories[index].Count++
 
 		if transaction.Type == msmoney.ExtractedTypeExpense {
-			view.Categories[index].Expense += transaction.Amount
+			view.Categories[index].Expense = legacyTotal(view.Categories[index].Expense, transaction.Amount)
 		} else if transaction.Type == msmoney.ExtractedTypeIncome {
-			view.Categories[index].Income += transaction.Amount
+			view.Categories[index].Income = legacyTotal(view.Categories[index].Income, transaction.Amount)
 		}
 	}
 
@@ -371,9 +384,9 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 		view.Payees[index].Count++
 
 		if transaction.Type == msmoney.ExtractedTypeExpense {
-			view.Payees[index].Expense += transaction.Amount
+			view.Payees[index].Expense = legacyTotal(view.Payees[index].Expense, transaction.Amount)
 		} else if transaction.Type == msmoney.ExtractedTypeIncome {
-			view.Payees[index].Income += transaction.Amount
+			view.Payees[index].Income = legacyTotal(view.Payees[index].Income, transaction.Amount)
 		}
 	}
 
@@ -410,6 +423,8 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 
 // Cancel stops the extraction that is in progress, when one is.
 func (a *App) Cancel() {
+	a.cancelMu.Lock()
+	defer a.cancelMu.Unlock()
 	if a.cancel != nil {
 		a.cancel()
 	}
@@ -418,6 +433,8 @@ func (a *App) Cancel() {
 // SaveFileDialog asks the user where to write an export with the native
 // dialog and returns the chosen path, or an empty string when cancelled.
 func (a *App) SaveFileDialog(key string) (string, error) {
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
 	format, err := export.FormatByKey(key)
 
 	if err != nil {
@@ -439,10 +456,41 @@ func (a *App) SaveFileDialog(key string) (string, error) {
 // Export writes the open file's data in the given format to the given path.
 // An existing file is never overwritten.
 func (a *App) Export(path string, key string) error {
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
 	if a.session == nil {
 		return errors.New("open a file first")
 	}
+	return a.exportData(path, key, a.sessionData(), false)
+}
 
+func (a *App) ExportFiltered(path, key, hash string, indexes []int) error {
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
+	if a.session == nil || a.session.File.Sha256 != hash {
+		return errors.New("source session changed; reopen the export dialog")
+	}
+	if key != "csv" && key != "tsv" && key != "json" {
+		return errors.New("filtered exports support CSV, TSV and JSON only")
+	}
+	original := a.sessionData()
+	subset := *original
+	subset.Transactions = make([]msmoney.ExtractedTransaction, 0, len(indexes))
+	seen := map[int]bool{}
+	if len(indexes) == 0 || len(indexes) > len(original.Transactions) {
+		return errors.New("invalid or empty selection")
+	}
+	for _, i := range indexes {
+		if i < 0 || i >= len(original.Transactions) || seen[i] {
+			return errors.New("invalid or repeated transaction index")
+		}
+		seen[i] = true
+		subset.Transactions = append(subset.Transactions, original.Transactions[i])
+	}
+	return a.exportData(path, key, &subset, true)
+}
+
+func (a *App) exportData(path, key string, data *msmoney.ExtractedData, filtered bool) error {
 	if _, err := os.Stat(path); err == nil {
 		return errors.New("the file already exists; choose another name")
 	}
@@ -453,11 +501,14 @@ func (a *App) Export(path string, key string) error {
 		return err
 	}
 
-	writeErr := export.Write(key, file, "HB SunRise", a.sessionData())
+	writeErr := export.Write(key, file, "HB SunRise", data)
 	closeErr := file.Close()
 	if writeErr != nil || closeErr != nil {
 		_ = os.Remove(path)
 		return errors.Join(writeErr, closeErr)
+	}
+	if err := provenance.WriteScoped(path, a.session.File.Sha256, "desktop", data, filtered); err != nil {
+		return fmt.Errorf("export written, provenance sidecar failed: %w", err)
 	}
 	return nil
 }
@@ -504,6 +555,14 @@ func (a *App) sessionData() *msmoney.ExtractedData {
 
 // categoryPathOf joins a transaction's category and subcategory the way the
 // report shows them.
+// Legacy summary fields are compatibility-only; exact UI summaries use transaction strings.
+func legacyTotal(a, b int64) int64 {
+	if a < 0 || b < 0 || a > math.MaxInt64-b {
+		return -1
+	}
+	return a + b
+}
+
 func categoryPathOf(transaction msmoney.ExtractedTransaction) string {
 	if transaction.Category != "" && transaction.SubCategory != "" {
 		return transaction.Category + " / " + transaction.SubCategory
@@ -530,7 +589,22 @@ func currencyOf(accounts []msmoney.ExtractedAccount, name string) string {
 // an empty list, never nil: a nil Go slice becomes JSON null, and the window
 // reads the list before it can render anything.
 func (a *App) RecentFiles() []string {
+	a.recentMu.Lock()
+	defer a.recentMu.Unlock()
+	return a.recentFilesLocked()
+}
+
+func (a *App) SetPrivateSession(enabled bool) {
+	a.recentMu.Lock()
+	defer a.recentMu.Unlock()
+	a.privateSession = enabled
+}
+
+func (a *App) recentFilesLocked() []string {
 	recent := make([]string, 0, maxRecentFiles)
+	if a.privateSession {
+		return recent
+	}
 
 	path, err := recentStore()
 
@@ -555,6 +629,8 @@ func (a *App) RecentFiles() []string {
 
 // ClearRecentFiles removes the recent files list.
 func (a *App) ClearRecentFiles() error {
+	a.recentMu.Lock()
+	defer a.recentMu.Unlock()
 	path, err := recentStore()
 
 	if err != nil {
@@ -568,7 +644,12 @@ func (a *App) ClearRecentFiles() error {
 }
 
 func (a *App) addRecent(path string) {
-	recent := a.RecentFiles()
+	a.recentMu.Lock()
+	defer a.recentMu.Unlock()
+	if a.privateSession {
+		return
+	}
+	recent := a.recentFilesLocked()
 	filtered := make([]string, 0, len(recent)+1)
 	filtered = append(filtered, path)
 
@@ -676,7 +757,9 @@ type inspectionSession struct {
 // Inspect opens the file at path for raw inspection: header, pages and table
 // schemas, without walking any rows. It replaces the inspection session.
 func (a *App) Inspect(path string) (*inspectionView, error) {
-	data, err := os.ReadFile(path)
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
+	data, err := archiveio.Read(path)
 
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the file: %w", err)
@@ -761,6 +844,8 @@ func (a *App) Inspect(path string) (*inspectionView, error) {
 // human-readable values. The record walk honours Cancel. Only the page is
 // collected, so a large table stays responsive.
 func (a *App) InspectRows(tableName string, offset int, limit int) (*rowsView, error) {
+	a.sessionMu.Lock()
+	defer a.sessionMu.Unlock()
 	a.inspectMu.Lock()
 	defer a.inspectMu.Unlock()
 
@@ -787,8 +872,10 @@ func (a *App) InspectRows(tableName string, offset int, limit int) (*rowsView, e
 	database.SetDiagnostics(diagnostics)
 
 	cancellable, cancel := context.WithCancel(a.ctx)
+	a.cancelMu.Lock()
 	a.cancel = cancel
-	defer cancel()
+	a.cancelMu.Unlock()
+	defer func() { cancel(); a.cancelMu.Lock(); a.cancel = nil; a.cancelMu.Unlock() }()
 
 	ctx := appContext{Context: cancellable}
 

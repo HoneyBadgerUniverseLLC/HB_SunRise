@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package main
@@ -117,7 +117,7 @@ func writeFormat(f outputFormat, dir string, baseName string, data *msmoney.Extr
 		return "", err
 	}
 
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 
 	if err != nil {
 		return "", err

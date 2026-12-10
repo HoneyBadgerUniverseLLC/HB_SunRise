@@ -1,15 +1,17 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package msisam
 
 import (
 	"context"
+	"fmt"
 )
 
 // rowLayout describes the parts of a row that are shared by all of its columns.
 type rowLayout struct {
 	columnCount int
+	fixedEnd    int
 	nullMask    []byte
 	// variables holds the offset table of the row's variable length columns.
 	// Entry n is where column n starts and entry n+1 is where it ends, both
@@ -57,20 +59,26 @@ func rowLayoutAt(page []byte, start, size int) (rowLayout, bool) {
 		return rowLayout{}, false
 	}
 
+	// The trailer includes the end-of-data offset, variable offsets, count
+	// and null mask. Never allow a field to overlap that metadata.
+	table := maskOffset - 4
+	trailerStart := table - variableCount*2
+	if trailerStart < start+rowHeaderSize {
+		return rowLayout{}, false
+	}
+	payloadEnd := trailerStart - start
+	layout.fixedEnd = payloadEnd
 	if variableCount > 0 {
-		// The variable column offsets sit just below the null mask.
-		table := maskOffset - 4
 		layout.variables = make([]int, variableCount+1)
-
 		for index := range layout.variables {
 			offset, ok := readU16(page, table-index*2)
-
-			if !ok {
+			if !ok || offset < rowHeaderSize || offset > payloadEnd ||
+				(index > 0 && offset < layout.variables[index-1]) {
 				return rowLayout{}, false
 			}
-
 			layout.variables[index] = offset
 		}
+		layout.fixedEnd = layout.variables[0]
 	}
 
 	return layout, true
@@ -113,7 +121,10 @@ func (d *Database) crackRow(definition *Definition, page []byte, start, size int
 		case fixed:
 			begin := rowHeaderSize + column.Offset
 
-			if column.Size > 0 && begin+column.Size <= size {
+			if column.Type != ColumnTypeBool {
+				if column.Size <= 0 || begin < rowHeaderSize || begin > layout.fixedEnd || column.Size > layout.fixedEnd-begin {
+					return nil, fmt.Errorf("%w: fixed column %s exceeds row payload", ErrCorruptRow, column.Name)
+				}
 				field.Data = page[start+begin : start+begin+column.Size]
 			}
 		case !column.Fixed && column.VariableIndex < variableCount:
@@ -146,8 +157,8 @@ func (d *Database) EachRow(ctx context.Context, definition *Definition, visit fu
 		buffer := d.Page(page)
 		count, ok := readU16(buffer, rowCountOffset)
 
-		if !ok || count > PageSize/2 {
-			continue
+		if !ok || count > (len(buffer)-rowStartTable)/2 {
+			return fmt.Errorf("%w: invalid row count on data page %d", ErrCorruptRow, page)
 		}
 
 		for index := 0; index < count; index++ {

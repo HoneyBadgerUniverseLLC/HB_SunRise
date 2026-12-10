@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package msisam
@@ -34,6 +34,7 @@ type Diagnostics struct {
 	// definitionPagesRecorded keeps one corrupt definition counted once,
 	// however often its page is decoded.
 	definitionPagesRecorded map[int]bool
+	catalogSlotsRecorded    map[[2]int]bool
 }
 
 // RowDiagnostic describes one row that failed to decode.
@@ -118,6 +119,14 @@ func (d *Diagnostics) recordDefinition(page int, err error) {
 }
 
 func (d *Diagnostics) recordCatalogEntry(page, slot int, err error) {
+	key := [2]int{page, slot}
+	if d.catalogSlotsRecorded == nil {
+		d.catalogSlotsRecorded = make(map[[2]int]bool)
+	}
+	if d.catalogSlotsRecorded[key] {
+		return
+	}
+	d.catalogSlotsRecorded[key] = true
 	d.UnknownCatalogEntries++
 
 	if len(d.CatalogEntrySample) < maxDiagnosticSamples {

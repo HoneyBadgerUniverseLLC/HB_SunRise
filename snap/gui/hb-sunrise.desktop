@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HB SunRise
+Comment=Recover historical Microsoft Money financial records
+Exec=hb-sunrise
+Icon=${SNAP}/meta/gui/hb-sunrise.svg
+Terminal=false
+Categories=Office;Finance;
+Keywords=Microsoft Money;Archive;Recovery;Finance;
+StartupNotify=true

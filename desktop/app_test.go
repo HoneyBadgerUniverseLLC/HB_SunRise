@@ -1,14 +1,18 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package main
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/James-HoneyBadger/hb-sunrise/pkg/converters/msmoney"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/James-HoneyBadger/hb-sunrise/pkg/converters/msmoney/synthetic"
 )
@@ -66,4 +70,63 @@ func TestInspectRowsConcurrentPageWalks(t *testing.T) {
 	}
 
 	group.Wait()
+}
+
+func TestPrivateSessionDoesNotWriteRecent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	t.Setenv("AppData", home)
+	a := NewApp()
+	a.SetPrivateSession(true)
+	a.addRecent("/private/archive.mny")
+	if len(a.RecentFiles()) != 0 {
+		t.Fatal("private paths visible")
+	}
+	a.SetPrivateSession(false)
+	if len(a.RecentFiles()) != 0 {
+		t.Fatal("private path persisted")
+	}
+}
+
+func TestTransactionWireAndFilteredExport(t *testing.T) {
+	data := &msmoney.ExtractedData{Transactions: []msmoney.ExtractedTransaction{
+		{Type: msmoney.ExtractedTypeExpense, Amount: 9007199254740993, SourceHandle: 10, SourceAmount: -900719925474099300, Currency: "USD", Memo: "first"},
+		{Type: msmoney.ExtractedTypeIncome, Amount: 123, SourceHandle: 11, SourceAmount: 12300, Currency: "USD", Memo: "second"},
+	}}
+	view := buildExtractionView("test.mny", []byte("source"), data, msmoney.ValidateTransactions(data), time.Now())
+	wire, err := json.Marshal(view.Transactions[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(wire), `"amount":"9007199254740993"`) {
+		t.Fatal(string(wire))
+	}
+	a := NewApp()
+	a.session = view
+	a.extracted = data
+	path := filepath.Join(t.TempDir(), "filtered.csv")
+	if err = a.ExportFiltered(path, "csv", view.File.Sha256, []int{1}); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "first") || !strings.Contains(string(b), "second") {
+		t.Fatal("filtered rows incorrect")
+	}
+	b, err = os.ReadFile(path + ".manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"filteredExport": true`) || !strings.Contains(string(b), `"sourceTransactionHandle": "11"`) {
+		t.Fatal("manifest missing selected record")
+	}
+	if err = a.ExportFiltered(filepath.Join(t.TempDir(), "bad.csv"), "csv", "wrong", []int{1}); err == nil {
+		t.Fatal("accepted stale session")
+	}
+	if err = a.ExportFiltered(filepath.Join(t.TempDir(), "duplicate.csv"), "csv", view.File.Sha256, []int{1, 1}); err == nil {
+		t.Fatal("accepted repeated index")
+	}
 }

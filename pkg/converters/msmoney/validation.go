@@ -1,10 +1,11 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 package msmoney
 
 import (
 	"fmt"
+	"math/big"
 	"sort"
 	"time"
 )
@@ -88,10 +89,19 @@ type ValidationSummary struct {
 	TransferCount    int
 	IncomeTotal      int64
 	ExpenseTotal     int64
+	// Totals are grouped by source currency. Legacy totals are zero when mixed or too large.
+	CurrencyTotals    []CurrencyTotal
+	TotalsUnavailable bool
 	// Earliest and Latest are the first and last transaction dates, zero when
 	// there are no transactions.
 	Earliest time.Time
 	Latest   time.Time
+}
+
+type CurrencyTotal struct {
+	Currency string
+	Income   string
+	Expense  string
 }
 
 // IsClean reports whether the validation found nothing worth reporting.
@@ -165,6 +175,8 @@ func keyOf(transaction ExtractedTransaction) transactionKey {
 func ValidateTransactions(data *ExtractedData) ValidationReport {
 	report := ValidationReport{Findings: make([]Finding, 0)}
 
+	type amounts struct{ income, expense big.Int }
+	totals := map[string]*amounts{}
 	seen := make(map[transactionKey]int, len(data.Transactions))
 
 	for _, transaction := range data.Transactions {
@@ -178,10 +190,16 @@ func ValidateTransactions(data *ExtractedData) ValidationReport {
 		switch transaction.Type {
 		case ExtractedTypeIncome:
 			report.Summary.IncomeCount++
-			report.Summary.IncomeTotal += transaction.Amount
+			if totals[transaction.Currency] == nil {
+				totals[transaction.Currency] = &amounts{}
+			}
+			totals[transaction.Currency].income.Add(&totals[transaction.Currency].income, big.NewInt(transaction.Amount))
 		case ExtractedTypeExpense:
 			report.Summary.ExpenseCount++
-			report.Summary.ExpenseTotal += transaction.Amount
+			if totals[transaction.Currency] == nil {
+				totals[transaction.Currency] = &amounts{}
+			}
+			totals[transaction.Currency].expense.Add(&totals[transaction.Currency].expense, big.NewInt(transaction.Amount))
 		case ExtractedTypeTransfer:
 			report.Summary.TransferCount++
 		}
@@ -210,7 +228,7 @@ func ValidateTransactions(data *ExtractedData) ValidationReport {
 				TransferAccount: transaction.TransferAccount,
 				Time:            transaction.Time,
 				Amount:          transaction.Amount,
-				Message:         "the receiving side of the transfer could not be matched, so the source amount is used for both sides",
+				Message:         "the receiving side could not be matched; some compatibility exports may use the source amount",
 			})
 		}
 	}
@@ -274,6 +292,28 @@ func ValidateTransactions(data *ExtractedData) ValidationReport {
 		}
 	}
 
+	for currency, total := range totals {
+		report.Summary.CurrencyTotals = append(report.Summary.CurrencyTotals, CurrencyTotal{currency, total.income.String(), total.expense.String()})
+	}
+	sort.Slice(report.Summary.CurrencyTotals, func(i, j int) bool {
+		return report.Summary.CurrencyTotals[i].Currency < report.Summary.CurrencyTotals[j].Currency
+	})
+	if len(totals) == 1 {
+		for currency, total := range totals {
+			if currency != "" && total.income.IsInt64() && total.expense.IsInt64() {
+				report.Summary.IncomeTotal = total.income.Int64()
+				report.Summary.ExpenseTotal = total.expense.Int64()
+			} else if currency == "" && total.income.IsInt64() && total.expense.IsInt64() { /* compatibility for callers with unknown currency; never displayed as known */
+				report.Summary.IncomeTotal = total.income.Int64()
+				report.Summary.ExpenseTotal = total.expense.Int64()
+				report.Summary.TotalsUnavailable = true
+			} else {
+				report.Summary.TotalsUnavailable = true
+			}
+		}
+	} else if len(totals) > 1 {
+		report.Summary.TotalsUnavailable = true
+	}
 	reportSplitFindings(data, &report)
 
 	return report
@@ -283,11 +323,14 @@ func ValidateTransactions(data *ExtractedData) ValidationReport {
 // the fragments' sum against the parent's stored total, and split links that
 // point at a row the file does not hold.
 func reportSplitFindings(data *ExtractedData, report *ValidationReport) {
-	fragmentSums := make(map[int64]int64, len(data.splitTotals))
+	fragmentSums := make(map[int64]*big.Int, len(data.splitTotals))
 
 	for _, transaction := range data.Transactions {
 		if transaction.splitParent != 0 {
-			fragmentSums[transaction.splitParent] += transaction.Amount
+			if fragmentSums[transaction.splitParent] == nil {
+				fragmentSums[transaction.splitParent] = new(big.Int)
+			}
+			fragmentSums[transaction.splitParent].Add(fragmentSums[transaction.splitParent], big.NewInt(transaction.Amount))
 		}
 	}
 
@@ -304,7 +347,7 @@ func reportSplitFindings(data *ExtractedData, report *ValidationReport) {
 		total := data.splitTotals[parent]
 
 		sum, present := fragmentSums[parent]
-		if !present || sum == total {
+		if !present || sum.Cmp(big.NewInt(total)) == 0 {
 			continue
 		}
 
@@ -314,7 +357,7 @@ func reportSplitFindings(data *ExtractedData, report *ValidationReport) {
 			Severity: SeverityConfirmed,
 			Kind:     FindingSplitTotalMismatch,
 			Account:  account,
-			Message:  fmt.Sprintf("the split fragments add up to %d.%02d but the parent row stores %d.%02d", fragmentSums[parent]/100, fragmentSums[parent]%100, total/100, total%100),
+			Message:  fmt.Sprintf("the split fragments add up to %s but the parent row stores %s", formatMinorExact(sum), formatMinorExact(big.NewInt(total))),
 		})
 	}
 
@@ -355,4 +398,15 @@ func extendDateRange(earliest, latest, when time.Time) (time.Time, time.Time) {
 	}
 
 	return earliest, latest
+}
+
+func formatMinorExact(n *big.Int) string {
+	sign := ""
+	if n.Sign() < 0 {
+		sign = "-"
+	}
+	abs := new(big.Int).Abs(n)
+	q, r := new(big.Int), new(big.Int)
+	q.QuoRem(abs, big.NewInt(100), r)
+	return fmt.Sprintf("%s%s.%02d", sign, q.String(), r.Int64())
 }

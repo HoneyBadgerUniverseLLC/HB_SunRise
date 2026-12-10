@@ -44,9 +44,10 @@ export function summarizeLedger(rows: TransactionView[]): LedgerTotal[] {
       total = { currency: t.currency, income: 0n, expense: 0n, valid: Boolean(t.currency) }
       totals.set(t.currency, total)
     }
-    if (!Number.isSafeInteger(t.amount)) { total.valid = false; continue }
-    if (t.type === 'Income') total.income += BigInt(t.amount)
-    else total.expense += BigInt(t.amount)
+    const amount = exactMinor(t.amount)
+    if (amount === null) { total.valid = false; continue }
+    if (t.type === 'Income') total.income += amount
+    else total.expense += amount
   }
   return [...totals.values()].sort((a,b) => a.currency.localeCompare(b.currency))
 }
@@ -54,4 +55,29 @@ export function summarizeLedger(rows: TransactionView[]): LedgerTotal[] {
 export function formatMinor(value: bigint): string {
   const absolute = value < 0n ? -value : value
   return (value < 0n ? '-' : '') + (absolute / 100n).toString() + '.' + (absolute % 100n).toString().padStart(2, '0')
+}
+
+// Accept decimal integer strings from the bridge; numeric fixtures are only
+// accepted if they are already safe integers.
+export function exactMinor(value: string | number): bigint | null {
+  if (typeof value === 'number') return Number.isSafeInteger(value) ? BigInt(value) : null
+  return /^-?\d+$/.test(value) ? BigInt(value) : null
+}
+
+export function groupLedger(rows: TransactionView[], by: 'category' | 'payee') {
+  const groups = new Map<string, {name:string; currency:string; count:number; income:bigint; expense:bigint; valid:boolean}>()
+  for (const row of rows) {
+    const name = by === 'payee' ? row.payee : [row.category,row.subCategory].filter(Boolean).join(' / ')
+    if (!name) continue
+    const key = JSON.stringify([name,row.currency])
+    let group = groups.get(key)
+    if (!group) { group={name,currency:row.currency,count:0,income:0n,expense:0n,valid:!!row.currency};groups.set(key,group) }
+    group.count++
+    if (row.type !== 'Income' && row.type !== 'Expense') continue
+    const amount=exactMinor(row.amount)
+    if (amount===null) {group.valid=false;continue}
+    if (row.type==='Income') group.income+=amount
+    else group.expense+=amount
+  }
+  return [...groups.values()].sort((a,b)=>a.name.localeCompare(b.name)||a.currency.localeCompare(b.currency))
 }

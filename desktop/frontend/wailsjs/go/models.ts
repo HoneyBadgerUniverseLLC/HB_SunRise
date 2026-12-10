@@ -21,8 +21,8 @@ export namespace main {
 	export class categorySummaryView {
 	    path: string;
 	    count: number;
-	    expense: number;
-	    income: number;
+	    expense: string;
+	    income: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new categorySummaryView(source);
@@ -63,8 +63,8 @@ export namespace main {
 	    incomeCount: number;
 	    expenseCount: number;
 	    transferCount: number;
-	    incomeTotal: number;
-	    expenseTotal: number;
+	    incomeTotal: string;
+	    expenseTotal: string;
 	    earliest: string;
 	    latest: string;
 	
@@ -90,7 +90,7 @@ export namespace main {
 	    account: string;
 	    transferAccount: string;
 	    time: string;
-	    amount: number;
+	    amount: string;
 	    message: string;
 	
 	    static createFrom(source: any = {}) {
@@ -113,7 +113,7 @@ export namespace main {
 	    account: string;
 	    category: string;
 	    subCategory: string;
-	    amount: number;
+	    amount: string;
 	    memo: string;
 	
 	    static createFrom(source: any = {}) {
@@ -134,8 +134,8 @@ export namespace main {
 	    date: string;
 	    account: string;
 	    transferAccount: string;
-	    amount: number;
-	    transferAmount: number;
+	    amount: string;
+	    transferAmount: string;
 	    matched: boolean;
 	    memo: string;
 	
@@ -157,8 +157,8 @@ export namespace main {
 	export class payeeSummaryView {
 	    name: string;
 	    count: number;
-	    expense: number;
-	    income: number;
+	    expense: string;
+	    income: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new payeeSummaryView(source);
@@ -173,13 +173,14 @@ export namespace main {
 	    }
 	}
 	export class transactionView {
+ index: number;
 	    time: string;
 	    type: string;
 	    account: string;
 	    currency: string;
-	    amount: number;
+	    amount: string;
 	    transferAccount: string;
-	    transferAmount: number;
+	    transferAmount: string;
 	    category: string;
 	    subCategory: string;
 	    memo: string;
@@ -192,7 +193,8 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.time = source["time"];
+	        this.index = source["index"];
+ this.time = source["time"];
 	        this.type = source["type"];
 	        this.account = source["account"];
 	        this.currency = source["currency"];

@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe
+// SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // HB SunRise resurrects a Microsoft Money data file (.mny) or backup (.mbf):
@@ -9,9 +9,12 @@ package main
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/James-HoneyBadger/hb-sunrise/pkg/archiveio"
+	"github.com/James-HoneyBadger/hb-sunrise/pkg/provenance"
 	"io"
 	"os"
 	"path/filepath"
@@ -78,6 +81,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 	dryRun := flags.Bool("dry-run", false, "print the accounts, transactions, date range and skipped rows, and exit without writing files")
 	validate := flags.Bool("validate", false, "print the validation report for the extracted data")
 	listFormats := flags.Bool("list", false, "list the supported output formats and exit")
+	manifest := flags.Bool("manifest", false, "write a provenance sidecar for each export")
 	showVersion := flags.Bool("version", false, "print the version and exit")
 
 	flags.Usage = func() {
@@ -139,7 +143,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		return finish(interactive, reader, stdout, 2)
 	}
 
-	data, err := os.ReadFile(inputPath)
+	data, err := archiveio.Read(inputPath)
 
 	if err != nil {
 		fmt.Fprintf(stderr, "Cannot read %q: %v\n", inputPath, err)
@@ -184,7 +188,7 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		targetDir = filepath.Dir(inputPath)
 	}
 
-	if err := os.MkdirAll(targetDir, 0o755); err != nil {
+	if err := os.MkdirAll(targetDir, 0o700); err != nil {
 		fmt.Fprintf(stderr, "Cannot create the output folder %q: %v\n", targetDir, err)
 		return finish(interactive, reader, stdout, 1)
 	}
@@ -201,6 +205,12 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 			continue
 		}
 
+		if *manifest {
+			if err := provenance.Write(path, fmt.Sprintf("%x", sha256.Sum256(data)), version, extracted); err != nil {
+				fmt.Fprintf(stderr, "Manifest failed: %v\n", err)
+				failed = true
+			}
+		}
 		fmt.Fprintf(stdout, "  %-22s %s\n", selectedFormat.name, path)
 	}
 
@@ -377,8 +387,12 @@ func printValidation(stdout io.Writer, data *msmoney.ExtractedData) {
 
 	fmt.Fprintf(stdout, "Validation summary: %d transactions (%d income, %d expenses, %d transfers)", summary.TransactionCount, summary.IncomeCount, summary.ExpenseCount, summary.TransferCount)
 
-	if summary.IncomeTotal != 0 || summary.ExpenseTotal != 0 {
-		fmt.Fprintf(stdout, ", income %d.%02d, expenses %d.%02d", summary.IncomeTotal/100, summary.IncomeTotal%100, summary.ExpenseTotal/100, summary.ExpenseTotal%100)
+	for _, totals := range summary.CurrencyTotals {
+		if totals.Currency == "" {
+			fmt.Fprint(stdout, ", unknown currency totals unavailable")
+			continue
+		}
+		fmt.Fprintf(stdout, ", %s income %s minor units, expenses %s minor units", totals.Currency, totals.Income, totals.Expense)
 	}
 
 	if !summary.Earliest.IsZero() {

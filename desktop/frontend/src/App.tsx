@@ -6,12 +6,14 @@ import {
   Cancel,
   SaveFileDialog,
   Export,
+ ExportFiltered,
+ SetPrivateSession,
   RecentFiles,
   ClearRecentFiles,
 } from '../wailsjs/go/main/App'
 import type { ExtractionView, Progress } from './bindings'
 import { useVirtual } from './virtual'
-import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor } from './ledger'
+import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor, exactMinor, groupLedger } from './ledger'
 import RawInspector from './Raw'
 import { IncomeVersusExpense, CategoryBars, CumulativeLine, monthlySeries, spendingByCategory, spendingByPayee } from './charts'
 import { accountHistory } from './history'
@@ -27,9 +29,7 @@ const FORMATS: { key: string; name: string }[] = [
   { key: 'qif', name: 'QIF' },
 ]
 
-function amountOf(amount: number): string {
-  return (amount / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
+function amountOf(amount: string | number): string { const exact=exactMinor(amount); return exact===null ? "Unsafe amount" : formatMinor(exact) }
 
 function humanSize(size: number): string {
   if (size < 1024) return `${size} B`
@@ -44,9 +44,12 @@ export default function App() {
   const [error, setError] = useState('')
   const [tab, setTab] = useState<Tab>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>(
-    window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    localStorage.getItem('hb-theme') === 'dark' ? 'dark' : 'light',
   )
-  const [recent, setRecent] = useState<string[]>([])
+  const [fontSize, setFontSize] = useState(() => { const n = Number(localStorage.getItem('hb-font-size')); return [16,18,20,22].includes(n) ? n : 18 })
+  useEffect(() => { document.documentElement.style.fontSize = fontSize + 'px'; localStorage.setItem('hb-font-size', String(fontSize)) }, [fontSize])
+  const [privateMode,setPrivateMode]=useState(false)
+ const [recent, setRecent] = useState<string[]>([])
   const [exportKey, setExportKey] = useState('honeyledger')
   const [exportNote, setExportNote] = useState('')
   const [query, setQuery] = useState('')
@@ -69,6 +72,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
+    localStorage.setItem("hb-theme", theme)
   }, [theme])
 
   const open = useCallback(
@@ -81,7 +85,7 @@ export default function App() {
       setView(null)
       try {
         const result = await OpenPath(path)
-        setView(result)
+        setView(result as unknown as ExtractionView)
         setQuery('')
         setLedgerFilter(emptyLedgerFilter)
         setTab('overview')
@@ -173,7 +177,7 @@ export default function App() {
     const dir = sort.dir
     return [...filtered].sort((a, b) => {
       if (sort.field === 'time') return a.time.localeCompare(b.time) * dir
-      if (sort.field === 'amount') return (a.amount - b.amount) * dir
+      if (sort.field === 'amount') return (BigInt(a.amount) < BigInt(b.amount) ? -1 : BigInt(a.amount) > BigInt(b.amount) ? 1 : 0) * dir
       return a.account.localeCompare(b.account) * dir
     })
   }, [view, query, sort, ledgerFilter])
@@ -184,22 +188,27 @@ export default function App() {
   const confirmed = view?.validation.filter((f) => f.severity === 'confirmed').length ?? 0
   const uncertain = view?.validation.filter((f) => f.severity === 'uncertain').length ?? 0
 
-  const virtual = useVirtual(transactions.length, 34, 8, tab === 'transactions', transactions)
+  const rowHeight=Math.max(34,Math.ceil(fontSize*2.25))
+  const virtual = useVirtual(transactions.length, rowHeight, 8, tab === 'transactions', transactions)
 
   const [reportCurrency, setReportCurrency] = useState('')
   const currencies = useMemo(() => [...new Set((view?.transactions ?? []).map(t => t.currency))].sort(), [view])
   const selectedCurrency = currencies.includes(reportCurrency) ? reportCurrency : (currencies[0] ?? '')
   const mixedCurrencies = currencies.length > 1 || (view?.accounts.some(a => a.currency !== selectedCurrency) ?? false)
   const scoped = useMemo(() => (view?.transactions ?? []).filter(t => t.currency === selectedCurrency && t.currency !== ''), [view, selectedCurrency])
-  const monthly = useMemo(() => monthlySeries(scoped), [scoped])
-  const categories = useMemo(() => spendingByCategory(scoped, 10), [scoped])
-  const payees = useMemo(() => spendingByPayee(scoped, 10), [scoped])
+  const reportSafe = useMemo(() => { const t=summarizeLedger(scoped); return t.every(x=>x.valid && x.income>=0n && x.expense>=0n && x.income<=BigInt(Number.MAX_SAFE_INTEGER) && x.expense<=BigInt(Number.MAX_SAFE_INTEGER)) }, [scoped])
+ const monthly = useMemo(() => reportSafe ? monthlySeries(scoped) : [], [scoped,reportSafe])
+  const categories = useMemo(() => reportSafe ? spendingByCategory(scoped, 10) : [], [scoped,reportSafe])
+  const payees = useMemo(() => reportSafe ? spendingByPayee(scoped, 10) : [], [scoped,reportSafe])
   const cumulative = useMemo(
     () => (view && !mixedCurrencies && selectedCurrency ? accountHistory(view.transactions, reportAccount) : { points: [], issue: '' }),
     [view, reportAccount, mixedCurrencies, selectedCurrency],
   )
 
-  const diagnosticsEmpty =
+  const categoryGroups=useMemo(()=>groupLedger(view?.transactions??[], "category"),[view])
+ const payeeGroups=useMemo(()=>groupLedger(view?.transactions??[], "payee"),[view])
+ const allTotals=useMemo(()=>summarizeLedger(view?.transactions??[]),[view])
+ const diagnosticsEmpty =
     view === null || (view.diagnostics.CorruptRows === 0 && view.diagnostics.UnresolvedRows === 0 && view.diagnostics.CorruptDefinitions === 0 && view.diagnostics.UnknownCatalogEntries === 0)
 
   return (
@@ -228,6 +237,7 @@ export default function App() {
         </nav>
 
         <section className="recent">
+ <label><input type="checkbox" checked={privateMode} disabled={busy} onChange={async e=>{const v=e.target.checked; await SetPrivateSession(v);setPrivateMode(v);refreshRecent()}}/> Private session</label>
           <div className="recent-head">
             <h2>Recent files</h2>
             {recent.length > 0 && (
@@ -245,6 +255,7 @@ export default function App() {
         </section>
 
         <div className="sidebar-foot">
+ <label>Text size <select aria-label="Text size" value={fontSize} onChange={e => setFontSize(Number(e.target.value))}>{[16,18,20,22].map(n => <option key={n} value={n}>{n}px</option>)}</select></label>
           <button className="link" title="Ctrl+T" onClick={() => setTheme(theme === 'light' ? 'dark' : 'light')}>
             {theme === 'light' ? 'Dark theme' : 'Light theme'}
           </button>
@@ -421,7 +432,8 @@ export default function App() {
                   <label>Through <input type="date" value={ledgerFilter.through} onChange={e => setLedgerFilter(f => ({ ...f, through: e.target.value }))} /></label>
                 </div>
                 {ledgerFilter.from && ledgerFilter.through && ledgerFilter.from > ledgerFilter.through && <p className="warn">The start date is after the end date.</p>}
-                <p className="muted small">Account filtering includes transfers into or out of the account. Amounts are source-row amounts, not account balances. Export still writes the entire extraction.</p>
+                <p className="muted small">Account filtering includes transfers into or out of the account. Amounts are source-row amounts, not account balances. The main Export button writes the entire extraction.</p>
+ <button disabled={!transactions.length || !["csv","tsv","json"].includes(exportKey)} onClick={async()=>{try{const path=await SaveFileDialog(exportKey);if(path){await ExportFiltered(path,exportKey,view.file.sha256,transactions.map(t=>t.index));setExportNote("Filtered export and manifest written.")}}catch(err){setExportNote("Export failed: "+err)}}}>Export filtered rows ({transactions.length})</button>
                 <div className="card">
                   <h2>Filtered cash flow (excluding transfers)</h2>
                   {ledgerTotals.length === 0 && <p className="muted">No income or expense rows in this selection.</p>}
@@ -444,19 +456,19 @@ export default function App() {
                 <div className="virt" ref={virtual.containerRef} onScroll={virtual.onScroll}>
                   <div style={{ height: virtual.totalHeight, position: 'relative' }}>
                     {transactions.slice(virtual.start, virtual.end).map((t, index) => (
-                      <div className="virt-row" key={virtual.start + index} style={{ transform: `translateY(${virtual.offsetTop + index * 34}px)` }}>
+                      <div className="virt-row" key={virtual.start + index} style={{ height:rowHeight, transform: `translateY(${virtual.offsetTop + index * rowHeight}px)` }}>
                         <span className="mono">{t.time}</span>
                         <span>
                           <span className={`chip ${t.type.toLowerCase()}`}>{t.type}</span>
                           {t.split && <span className="chip" title="Split transaction fragment">split</span>}
                         </span>
                         <span>{t.account}</span>
-                        <span className="mono amount">{Number.isSafeInteger(t.amount) ? amountOf(t.amount) : 'Unsafe amount'} {t.currency || '?'}</span>
+                        <span className="mono amount">{exactMinor(t.amount) !== null ? amountOf(t.amount) : 'Unsafe amount'} {t.currency || '?'}</span>
                         <span>
                           {t.transferAccount && (
                             <span className="muted">
                               {t.transferAccount}
-                              {t.transferAmount > 0 && ` · ${amountOf(t.transferAmount)}`}
+                              {BigInt(t.transferAmount) > 0n && ` · ${amountOf(t.transferAmount)}`}
                             </span>
                           )}
                         </span>
@@ -476,7 +488,7 @@ export default function App() {
 
             {tab === 'categories' && (
               <section className="table-wrap">
-                <p className="muted">{view.categories.length} category paths with activity. {mixedCurrencies || !selectedCurrency ? 'Monetary totals hidden because currencies cannot safely be combined.' : selectedCurrency}</p>
+                <p className="muted">{categoryGroups.length} category/currency groups. Totals are never combined across currencies.</p>
                 <table>
                   <thead>
                     <tr>
@@ -487,12 +499,12 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {view.categories.map((category) => (
-                      <tr key={category.path}>
-                        <td>{category.path}</td>
+                    {categoryGroups.map((category) => (
+                      <tr key={JSON.stringify([category.name,category.currency])}>
+                        <td>{category.name} · {category.currency || "Unknown"}</td>
                         <td className="mono amount">{category.count}</td>
-                        <td className="mono amount">{mixedCurrencies || !selectedCurrency ? '—' : category.expense !== 0 ? amountOf(category.expense) : '—'}</td>
-                        <td className="mono amount">{mixedCurrencies || !selectedCurrency ? '—' : category.income !== 0 ? amountOf(category.income) : '—'}</td>
+                        <td className="mono amount">{category.valid ? formatMinor(category.expense) : '—'}</td>
+                        <td className="mono amount">{category.valid ? formatMinor(category.income) : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -502,7 +514,7 @@ export default function App() {
 
             {tab === 'payees' && (
               <section className="table-wrap">
-                <p className="muted">{view.payees.length} payees named on transactions. {mixedCurrencies || !selectedCurrency ? 'Monetary totals hidden because currencies cannot safely be combined.' : selectedCurrency}</p>
+                <p className="muted">{payeeGroups.length} payee/currency groups. Totals are never combined across currencies.</p>
                 <table>
                   <thead>
                     <tr>
@@ -513,12 +525,12 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody>
-                    {view.payees.map((payee) => (
-                      <tr key={payee.name}>
-                        <td>{payee.name}</td>
+                    {payeeGroups.map((payee) => (
+                      <tr key={JSON.stringify([payee.name,payee.currency])}>
+                        <td>{payee.name} · {payee.currency || "Unknown"}</td>
                         <td className="mono amount">{payee.count}</td>
-                        <td className="mono amount">{mixedCurrencies || !selectedCurrency ? '—' : payee.expense !== 0 ? amountOf(payee.expense) : '—'}</td>
-                        <td className="mono amount">{mixedCurrencies || !selectedCurrency ? '—' : payee.income !== 0 ? amountOf(payee.income) : '—'}</td>
+                        <td className="mono amount">{payee.valid ? formatMinor(payee.expense) : '—'}</td>
+                        <td className="mono amount">{payee.valid ? formatMinor(payee.income) : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -606,15 +618,15 @@ export default function App() {
                     {currencies.map(currency => <option key={currency} value={currency}>{currency || 'Unknown currency'}</option>)}
                   </select></label>
                   <p className="muted small">Reports use one source currency at a time; no exchange rates are inferred.</p>
-                  {monthly.length > 0 ? <IncomeVersusExpense months={monthly} /> : <p className="muted">No income or expense transactions to chart.</p>}
+                  {!reportSafe ? <p className="warn">Chart unavailable: amounts exceed safe display precision.</p> : monthly.length > 0 ? <IncomeVersusExpense months={monthly} /> : <p className="muted">No income or expense transactions to chart.</p>}
                 </div>
                 <div className="card">
                   <h2>Spending by category</h2>
-                  {categories.length > 0 ? <CategoryBars slices={categories} /> : <p className="muted">No expenses to chart.</p>}
+                  {!reportSafe ? <p className="warn">Chart unavailable: amounts exceed safe display precision.</p> : categories.length > 0 ? <CategoryBars slices={categories} /> : <p className="muted">No expenses to chart.</p>}
                 </div>
                 <div className="card">
                   <h2>Spending by payee</h2>
-                  {payees.length > 0 ? <CategoryBars slices={payees} title="Spending by payee" /> : <p className="muted">No expenses with a payee to chart.</p>}
+                  {!reportSafe ? <p className="warn">Chart unavailable: amounts exceed safe display precision.</p> : payees.length > 0 ? <CategoryBars slices={payees} title="Spending by payee" /> : <p className="muted">No expenses with a payee to chart.</p>}
                 </div>
                 <div className="card">
                   <h2>Cumulative change from the transactions in the file</h2>
@@ -650,8 +662,7 @@ export default function App() {
                     <strong>{view.validationSummary.transferCount}</strong> transfers
                   </span>
                   <span className="mono">
-                    {!mixedCurrencies && selectedCurrency && view.validationSummary.incomeTotal !== 0 && `in ${amountOf(view.validationSummary.incomeTotal)}`}
-                    {!mixedCurrencies && selectedCurrency && view.validationSummary.expenseTotal !== 0 && ` · out ${amountOf(view.validationSummary.expenseTotal)}`}
+                    {allTotals.map(t=><span key={t.currency}>{t.currency || 'Unknown'}: {t.valid ? `in ${formatMinor(t.income)} · out ${formatMinor(t.expense)}` : 'unavailable'}; </span>)}
                   </span>
                   {view.validationSummary.earliest && (
                     <span className="mono">
@@ -660,7 +671,7 @@ export default function App() {
                   )}
                 </div>
                 <p className="muted small">
-                  {mixedCurrencies || !selectedCurrency ? 'Monetary totals hidden because currencies cannot safely be combined. ' : ''} Counts and totals are calculated from the transactions this file holds; they are not Money account balances.
+                  Counts and totals are calculated from the transactions this file holds; they are not Money account balances.
                 </p>
                 {view.validation.length === 0 && <p className="muted">Validation found nothing to report.</p>}
                 {view.validation.map((finding, index) => (
@@ -671,7 +682,7 @@ export default function App() {
                       <p>{finding.message}</p>
                       {(finding.account || finding.time) && (
                         <p className="muted">
-                          {finding.account} {finding.time} {finding.amount !== 0 && `· ${amountOf(finding.amount)}`}
+                          {finding.account} {finding.time} {BigInt(finding.amount) !== 0n && `· ${amountOf(finding.amount)}`}
                         </p>
                       )}
                     </div>

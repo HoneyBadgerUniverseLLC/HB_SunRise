@@ -40,3 +40,13 @@ test('history rejects unsafe amounts and cumulative overflow', () => {
   assert.ok(accountHistory([row({amount:Number.MAX_SAFE_INTEGER+1})],'Checking').issue)
   assert.ok(accountHistory([row({type:'Income',amount:Number.MAX_SAFE_INTEGER}),row({type:'Income',amount:1})],'Checking').issue)
 })
+
+import { groupLedger } from '../src/ledger.ts'
+test('bridge strings retain all digits and group by currency',()=>{
+ const rows=[row({amount:'9007199254740993'}),row({amount:'2'}),row({amount:'33',currency:'EUR'})]
+ const groups=groupLedger(rows,'category')
+ assert.equal(groups[0].currency,'EUR')
+ assert.equal(groups[0].expense,33n)
+ assert.equal(groups[1].expense,9007199254740995n)
+ assert.equal(summarizeLedger(rows)[1].expense,9007199254740995n)
+})

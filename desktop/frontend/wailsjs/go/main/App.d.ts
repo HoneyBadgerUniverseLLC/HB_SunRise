@@ -19,3 +19,6 @@ export function OpenPath(arg1:string):Promise<main.extractionView>;
 export function RecentFiles():Promise<Array<string>>;
 
 export function SaveFileDialog(arg1:string):Promise<string>;
+
+export function ExportFiltered(arg1:string,arg2:string,arg3:string,arg4:number[]):Promise<void>;
+export function SetPrivateSession(arg1:boolean):Promise<void>;
