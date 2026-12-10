@@ -18,7 +18,7 @@
   "msisam/review_regression_test.go": "f0d29c8b41155bd7cc403cfc9ca5b37ce212af074d4299e9af02944dc5f31685",
   "msisam/row.go": "b439598b54bacca2279c6df2ff8cc13f5eb6d9032a308bbdae809ba30b01776e",
   "msisam/value.go": "c21fe3f63c2c3b5dae3754fd2738ee9c18ce730de79e579123c8cd1cd76327d2",
-  "refinement_test.go": "32b07b435ae19a0f8089940919c2ac4bd44353beeff4cdc9a80bcb1c7e9dcb7d",
+  "refinement_test.go": "3922d46ef15a7454ac648fc8ef5245e9a984e69a41a2836c68fed7d29aeb3461",
   "synthetic/synthetic.go": "3dbf5254d71a36a83ca3c5ba9e85b972363f7c52bc58964ef33cacea354ec06b",
   "synthetic_file_test.go": "90f340f96b8d71b2f964f023e8ef4d7d8b696db7c66a340be3cf697715029340",
   "test_context_test.go": "08c16f43468e00c7aa31d0991a7c24494c903920b58c498ccafb7d2e06f20f5d",
