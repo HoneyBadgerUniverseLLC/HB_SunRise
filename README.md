@@ -7,3 +7,5 @@ Recover and inspect historical Microsoft Money data. Open supported `.mny` files
 Development is now maintained in [Honey Ledger](https://github.com/HoneyBadgerUniverseLLC/Honey_Ledger/tree/main/apps/sunrise). This repository retains the original history and published releases.
 
 [Downloads](https://github.com/HoneyBadgerUniverseLLC/HB_SunRise/releases) | [Building from source](docs/BUILDING_HB_SUNRISE.md) | [Money file format](docs/MONEY_FILE_FORMAT.md) | GPL-3.0-or-later.
+
+[Shared decoder maintenance](docs/MONEY_ENGINE_PARITY.md)

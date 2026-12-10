@@ -485,7 +485,7 @@ func (d *Database) pageRow(reference uint32) ([]byte, bool) {
 func rowBounds(page []byte, row int) (int, int, bool) {
 	count, ok := readU16(page, rowCountOffset)
 
-	if !ok || row < 0 || row >= count {
+	if !ok || count > (len(page)-rowStartTable)/2 || row < 0 || row >= count {
 		return 0, 0, false
 	}
 
@@ -509,7 +509,7 @@ func rowBounds(page []byte, row int) (int, int, bool) {
 
 	start &= rowOffsetMask
 
-	if start > end || end > PageSize {
+	if start < rowStartTable+count*2 || start > end || end > len(page) {
 		return 0, 0, false
 	}
 

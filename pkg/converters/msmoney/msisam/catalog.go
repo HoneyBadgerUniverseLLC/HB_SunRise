@@ -44,11 +44,15 @@ func (d *Database) Catalog() ([]CatalogEntry, error) {
 		buffer := d.Page(page)
 		count, ok := readU16(buffer, rowCountOffset)
 
-		if !ok || count > PageSize/2 {
-			continue
+		if !ok || count > (len(buffer)-rowStartTable)/2 {
+			return nil, fmt.Errorf("%w: invalid row count on catalog page %d", ErrCorruptRow, page)
 		}
 
 		for index := 0; index < count; index++ {
+			flags, _ := readU16(buffer, rowStartTable+index*2)
+			if flags&rowDeletedFlag != 0 {
+				continue
+			}
 			rowPage, start, size, ok := d.resolveRow(buffer, index)
 
 			if !ok {
@@ -67,7 +71,7 @@ func (d *Database) Catalog() ([]CatalogEntry, error) {
 
 			objectPage, ok := readU32(rowPage, start+catalogObjectPageOffset)
 
-			if !ok || !d.IsValidPageIndex(int(objectPage)) {
+			if !ok || catalogObjectPageOffset+4 > layout.fixedEnd || !d.IsValidPageIndex(int(objectPage)) {
 				d.recordCatalogEntry(page, index, "catalog row names an invalid object page")
 
 				continue
