@@ -9,3 +9,7 @@ This repository is the authoritative SunRise development source. [Honey Ledger](
 [Downloads](https://github.com/HoneyBadgerUniverseLLC/HB_SunRise/releases) | [Building from source](docs/BUILDING_HB_SUNRISE.md) | [Money file format](docs/MONEY_FILE_FORMAT.md) | GPL-3.0-or-later.
 
 [Shared decoder maintenance](docs/MONEY_ENGINE_PARITY.md)
+
+Microsoft Money is a product of Microsoft Corporation. HB SunRise is an independently developed application and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. References to Microsoft Money identify compatible file formats only.
+
+[Copyright and upstream attribution](NOTICE-HB.md) | [Third-party notices](THIRD-PARTY-NOTICES.txt) | [Source license](LICENSE)

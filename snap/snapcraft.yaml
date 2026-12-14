@@ -12,6 +12,8 @@ description: |
   The original archive is read-only. Some older formats, password-protected
   archives and investment records are not supported.
   Includes a desktop application and a separate command-line tool.
+  Independently developed; not affiliated with, endorsed by, or sponsored
+  by Microsoft Corporation.
 license: GPL-3.0-or-later
 grade: devel
 confinement: strict
@@ -53,7 +55,8 @@ parts:
       export GOMODCACHE="$CRAFT_PART_BUILD/.gomodcache"
       export GOCACHE="$CRAFT_PART_BUILD/.gocache"
       version="$(craftctl get version)"
-      install -d "$CRAFT_PART_INSTALL/bin"
+      install -d "$CRAFT_PART_INSTALL/bin" "$CRAFT_PART_INSTALL/share/doc/hb-sunrise"
+      install -m 644 LICENSE NOTICE-HB.md THIRD-PARTY-NOTICES.txt "$CRAFT_PART_INSTALL/share/doc/hb-sunrise/"
       CGO_ENABLED=0 go build -mod=readonly -trimpath -ldflags "-s -w -X main.version=$version" -o "$CRAFT_PART_INSTALL/bin/hb-sunrise-cli" ./cmd/hb-sunrise
       cd desktop
       npm --prefix frontend ci

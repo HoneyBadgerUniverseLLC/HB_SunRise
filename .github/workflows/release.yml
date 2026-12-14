@@ -37,6 +37,9 @@ jobs:
       - name: Verify the stamped version
         run: ./dist/hb-sunrise-linux-amd64 -version
 
+      - name: Include license and attribution
+        run: cp LICENSE NOTICE-HB.md THIRD-PARTY-NOTICES.txt dist/
+
       - name: Upload binaries
         uses: actions/upload-artifact@v4
         with:
@@ -127,6 +130,7 @@ jobs:
             exit 1
           fi
           ditto -c -k --keepParent "$app" "dist/hb-sunrise-desktop-${{ matrix.name }}.zip"
+          zip -j "dist/hb-sunrise-desktop-${{ matrix.name }}.zip" LICENSE NOTICE-HB.md THIRD-PARTY-NOTICES.txt
 
       - name: Upload desktop application
         uses: actions/upload-artifact@v4
@@ -152,7 +156,7 @@ jobs:
           path: dist
 
       - name: Generate checksums
-        run: (cd dist && sha256sum hb-sunrise-* > SHA256SUMS.txt)
+        run: (cd dist && sha256sum hb-sunrise-* LICENSE NOTICE-HB.md THIRD-PARTY-NOTICES.txt > SHA256SUMS.txt)
 
       - name: Stage binaries and checksums for release verification
         uses: softprops/action-gh-release@v2
