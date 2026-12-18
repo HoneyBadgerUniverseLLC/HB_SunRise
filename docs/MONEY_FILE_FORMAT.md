@@ -5,3 +5,5 @@ see [honey-ledger: docs/MONEY_FILE_FORMAT.md](https://github.com/James-HoneyBadg
 
 HB SunRise reads the same format with its own copy of the reader in
 [`pkg/converters/msmoney/msisam`](../pkg/converters/msmoney/msisam).
+
+Microsoft Money is a product of Microsoft Corporation. HB SunRise is an independently developed application and is not affiliated with, endorsed by, or sponsored by Microsoft Corporation. References to Microsoft Money identify compatible file formats only.
