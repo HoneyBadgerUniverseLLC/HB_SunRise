@@ -79,6 +79,22 @@ jobs:
           npm --prefix frontend ci --no-audit --no-fund
           node --experimental-strip-types --test frontend/tests/ledger.test.mjs
           npm --prefix frontend run build
+      - name: Verify and stage pinned portable NSIS
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $package = Join-Path $env:RUNNER_TEMP 'nsis-package.zip'
+          $stage = Join-Path $env:RUNNER_TEMP 'nsis-package'
+          Invoke-WebRequest 'https://community.chocolatey.org/api/v2/package/nsis.portable/3.13.0' -OutFile $package
+          Expand-Archive -LiteralPath $package -DestinationPath $stage
+          $archive = Join-Path $stage 'tools/nsis-3.13.zip'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8') { throw 'NSIS archive hash mismatch' }
+          $destination = Join-Path $env:RUNNER_TEMP 'verified-nsis'
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          $bin = Join-Path $destination 'nsis-3.13'
+          $version = & (Join-Path $bin 'makensis.exe') /VERSION
+          if (($version -join ' ').Trim() -ne 'v3.13') { throw 'Unexpected NSIS version' }
+          $bin >> $env:GITHUB_PATH
       - name: Wails native desktop build and tests
         working-directory: desktop
         env:
@@ -86,9 +102,18 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 generate module
+          # Use the reviewed bindings: generation changes decimal strings into JS numbers.
           go vet ./...
           go test -count=1 -v ./...
-          go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -platform "windows/$env:GOARCH" -skipbindings
+          go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -platform "windows/$env:GOARCH" -skipbindings -nsis -installscope user
           ..\scripts\assert-pe-machine.ps1 -Path build/bin/hb-sunrise.exe -Machine $env:PE_MACHINE
           Get-FileHash build/bin/hb-sunrise.exe
+          git diff --exit-code -- frontend/wailsjs/go/models.ts frontend/wailsjs/go/main/App.d.ts frontend/wailsjs/go/main/App.js
+          $installers = @(Get-ChildItem build/bin -File -Filter '*-installer.exe')
+          if ($installers.Count -ne 1) { throw 'Expected one architecture-specific installer' }
+          foreach ($file in @((Get-Item build/bin/hb-sunrise.exe), $installers[0])) {
+            if ($file.VersionInfo.CompanyName -cne 'Honey Badger Universe LLC') { throw "Wrong publisher metadata: $($file.Name)" }
+            if ($file.VersionInfo.ProductName -cne 'HB SunRise') { throw "Wrong product metadata: $($file.Name)" }
+            if ($file.VersionInfo.ProductVersion -notmatch '^1\.4\.0(\.0)?$') { throw "Wrong product version: $($file.Name)" }
+          }
+          Get-FileHash $installers[0].FullName
