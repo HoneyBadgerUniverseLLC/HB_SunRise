@@ -110,4 +110,3 @@ Mac Studio desktop Go vet and non-cached race tests, including privacy
 sentinels and stale-session/changed-source tests, passed; TypeScript and
 production frontend build passed. New native CI and manual Windows GUI
 acceptance remain pending for the follow-up.
-
