@@ -108,10 +108,11 @@ jobs:
           go run github.com/wailsapp/wails/v2/cmd/wails@v2.17.1 build -platform "windows/$env:GOARCH" -skipbindings -nsis -installscope user
           ..\scripts\assert-pe-machine.ps1 -Path build/bin/hb-sunrise.exe -Machine $env:PE_MACHINE
           Get-FileHash build/bin/hb-sunrise.exe
-          git diff --exit-code -- frontend/wailsjs/go/models.ts frontend/wailsjs/go/main/App.d.ts frontend/wailsjs/go/main/App.js
+          git diff --exit-code -- frontend/wailsjs/go/models.ts frontend/wailsjs/go/main/App.d.ts frontend/wailsjs/go/main/App.js build/appicon.png build/windows/info.json
           $installers = @(Get-ChildItem build/bin -File -Filter '*-installer.exe')
           if ($installers.Count -ne 1) { throw 'Expected one architecture-specific installer' }
           foreach ($file in @((Get-Item build/bin/hb-sunrise.exe), $installers[0])) {
+            $file.VersionInfo | Format-List FileName,CompanyName,ProductName,ProductVersion,FileVersion,Language,LegalCopyright
             if ($file.VersionInfo.CompanyName -cne 'Honey Badger Universe LLC') { throw "Wrong publisher metadata: $($file.Name)" }
             if ($file.VersionInfo.ProductName -cne 'HB SunRise') { throw "Wrong product metadata: $($file.Name)" }
             if ($file.VersionInfo.ProductVersion -notmatch '^1\.4\.0(\.0)?$') { throw "Wrong product version: $($file.Name)" }
