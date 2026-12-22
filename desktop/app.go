@@ -140,12 +140,16 @@ type transferView struct {
 
 // splitView is one split fragment as the window shows it.
 type splitView struct {
-	Date        string `json:"date"`
-	Account     string `json:"account"`
-	Category    string `json:"category"`
-	SubCategory string `json:"subCategory"`
-	Amount      int64  `json:"amount,string"`
-	Memo        string `json:"memo"`
+	ParentHandle int64  `json:"parentHandle,string"`
+	SourceHandle int64  `json:"sourceHandle,string"`
+	SourceAmount int64  `json:"sourceAmount,string"`
+	Currency     string `json:"currency"`
+	Date         string `json:"date"`
+	Account      string `json:"account"`
+	Category     string `json:"category"`
+	SubCategory  string `json:"subCategory"`
+	Amount       int64  `json:"amount,string"`
+	Memo         string `json:"memo"`
 }
 
 // recentStore is the location of the recent files list.
@@ -354,12 +358,16 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 
 		if transaction.Split {
 			view.Splits = append(view.Splits, splitView{
-				Date:        transaction.Time.Format("2006-01-02"),
-				Account:     transaction.Account,
-				Category:    transaction.Category,
-				SubCategory: transaction.SubCategory,
-				Amount:      transaction.Amount,
-				Memo:        transaction.Memo,
+				ParentHandle: transaction.SplitParentHandle(),
+				SourceHandle: transaction.SourceHandle,
+				SourceAmount: transaction.SourceAmount,
+				Currency:     transaction.Currency,
+				Date:         transaction.Time.Format("2006-01-02"),
+				Account:      transaction.Account,
+				Category:     transaction.Category,
+				SubCategory:  transaction.SubCategory,
+				Amount:       transaction.Amount,
+				Memo:         transaction.Memo,
 			})
 		}
 	}
@@ -943,6 +951,7 @@ func diagnosticsView(diagnostics *msisam.Diagnostics) msmoney.ExtractedDiagnosti
 
 	result := msmoney.ExtractedDiagnostics{
 		CorruptRows:           diagnostics.CorruptRows,
+		RowAliases:            diagnostics.RowAliases,
 		UnresolvedRows:        diagnostics.UnresolvedRows,
 		CorruptDefinitions:    diagnostics.CorruptDefinitions,
 		UnknownCatalogEntries: diagnostics.UnknownCatalogEntries,
