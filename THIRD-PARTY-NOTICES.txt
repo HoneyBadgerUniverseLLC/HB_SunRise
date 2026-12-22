@@ -1,5 +1,5 @@
 HB SunRise - third-party runtime notices
-Go runtime dependency inventory: macOS, Linux, Windows (amd64); frontend runtime packages from package lock. Source license and upstream project notice are separate. Build-only dependencies are not included.
+Go runtime dependency inventory: macOS, Linux, Windows (amd64 and arm64); frontend runtime packages from package lock. Source license and upstream project notice are separate. Build-only dependencies are not included.
 
 === git.sr.ht/~jackmordaunt/go-toast/v2 v2.0.3 ===
 LICENSE
