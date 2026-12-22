@@ -226,6 +226,9 @@ func (a *App) OpenPath(path string) (*extractionView, error) {
 		return nil, errors.New("no file selected")
 	}
 
+	// Once opening a new source begins, no previous dataset may remain
+	// exportable or available to the raw viewer if opening fails.
+	a.session, a.extracted, a.inspection = nil, nil, nil
 	start := time.Now()
 	data, err := archiveio.Read(path)
 
@@ -767,12 +770,19 @@ type inspectionSession struct {
 func (a *App) Inspect(path string) (*inspectionView, error) {
 	a.sessionMu.Lock()
 	defer a.sessionMu.Unlock()
+	a.inspection = nil
 	data, err := archiveio.Read(path)
 
 	if err != nil {
 		return nil, fmt.Errorf("cannot read the file: %w", err)
 	}
 
+	if a.session != nil {
+		hash := sha256.Sum256(data)
+		if a.session.File.Sha256 != hex.EncodeToString(hash[:]) {
+			return nil, errors.New("source changed since extraction; reopen it before inspecting")
+		}
+	}
 	databaseData, err := msmoney.UnwrapMicrosoftMoneyDatabase(appContext{Context: context.Background()}, data)
 	if err != nil {
 		return nil, describeExtractionError(err)

@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { EventsOn, OnFileDrop, OnFileDropOff } from '../wailsjs/runtime/runtime'
+import { ClipboardSetText, EventsOn, OnFileDrop, OnFileDropOff } from '../wailsjs/runtime/runtime'
 import {
+  AnonymousDiagnostic,
   OpenFileDialog,
   OpenPath,
   Cancel,
@@ -56,6 +57,8 @@ export default function App() {
  const [recent, setRecent] = useState<string[]>([])
   const [exportKey, setExportKey] = useState('honeyledger')
   const [exportNote, setExportNote] = useState('')
+  const [anonymousReport, setAnonymousReport] = useState<{hash:string; text:string} | null>(null)
+  const [diagnosticNote, setDiagnosticNote] = useState('')
   const [query, setQuery] = useState('')
   const [ledgerFilter, setLedgerFilter] = useState(emptyLedgerFilter)
   const [sort, setSort] = useState<{ field: 'time' | 'amount' | 'account'; dir: 1 | -1 }>({ field: 'time', dir: 1 })
@@ -87,6 +90,8 @@ export default function App() {
       setExportNote('')
       setProgress({ Phase: 'opening', Done: 0, Total: 0 })
       setView(null)
+      setAnonymousReport(null)
+      setDiagnosticNote('')
       try {
         const result = await OpenPath(path)
         setView(result as unknown as ExtractionView)
@@ -645,6 +650,24 @@ export default function App() {
 
             {tab === 'validation' && (
               <section className="table-wrap">
+                <div className="card">
+                  <h2>Private diagnostic</h2>
+                  <p className="muted">Optional counts only: no file path, hash, names, dates, amounts or source IDs. Nothing is uploaded. Review the report before sharing it.</p>
+                  <button className="secondary" onClick={async () => {
+                    setDiagnosticNote('')
+                    try { setAnonymousReport({hash: view.file.sha256, text: await AnonymousDiagnostic(view.file.sha256)}) }
+                    catch { setAnonymousReport(null); setDiagnosticNote('Unable to prepare the diagnostic. Reopen the file and try again.') }
+                  }}>Prepare anonymous diagnostic</button>
+                  {anonymousReport?.hash === view.file.sha256 && <>
+                    <pre className="mono" style={{whiteSpace:'pre-wrap'}}>{anonymousReport.text}</pre>
+                    <button className="secondary" onClick={async () => {
+                      try { setDiagnosticNote(await ClipboardSetText(anonymousReport.text) ? 'Counts copied. Share only if you choose.' : 'Clipboard unavailable; select the report text to copy.') }
+                      catch { setDiagnosticNote('Clipboard unavailable; select the report text to copy.') }
+                    }}>Copy counts</button>
+                    <button className="secondary" onClick={() => { setAnonymousReport(null); setDiagnosticNote('') }}>Clear diagnostic</button>
+                  </>}
+                  {diagnosticNote && <p role="status" className="muted">{diagnosticNote}</p>}
+                </div>
                 <div className="summary-strip">
                   <span>
                     <strong>{view.validationSummary.transactionCount}</strong> transactions

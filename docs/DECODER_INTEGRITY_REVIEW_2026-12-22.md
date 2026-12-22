@@ -81,3 +81,33 @@ passed. Frontend 9/9 Node tests, TypeScript and production Vite build passed.
 Genuine Money file tests require `MSISAM_SAMPLE_FILE` and are not claimed.
 No guarantee of all-format recovery or a complete application audit is made.
 
+
+## 2026-12-22 follow-up: native CI and privacy diagnostic
+
+The exact decoder candidate `6e93a18669cda47e603e9ae0e13cd56e718f80d4` was pushed
+to the new QA branch and fast-forwarded onto `qa/windows-arm64-x64-20261222`
+without a merge. [Native Windows CI run 51149408003](https://github.com/HoneyBadgerUniverseLLC/HB_SunRise/actions/runs/51149408003)
+passed both native Windows ARM64 and amd64 jobs. This does not qualify the
+new diagnostic follow-up or Microsoft Store certification.
+
+The Validation workspace now has **Prepare anonymous diagnostic**. It computes
+fixed-key integer counts from the current in-memory extraction. No monetary
+values, source IDs, paths, filenames, hashes, dates, account/payee names,
+categories, memo text, raw diagnostic samples, or errors from the file are
+encoded. The user previews the counts and explicitly chooses whether to copy
+and share them. There is no networking, file output or automatic sharing.
+The application should be placed in Private session before opening a real
+file if the user does not want the recent-files list updated. The user selects
+their own file; QA used synthetic data ONLY.
+
+Session integrity follow-up: unsuccessful opening of a new source invalidates
+the previous extraction/inspection, and raw inspection verifies the source
+hash against the open extraction before displaying data. Stale diagnostic
+requests are rejected; the UI displays a diagnostic only for its matching
+session hash (the hash is not included in the diagnostic).
+
+Mac Studio desktop Go vet and non-cached race tests, including privacy
+sentinels and stale-session/changed-source tests, passed; TypeScript and
+production frontend build passed. New native CI and manual Windows GUI
+acceptance remain pending for the follow-up.
+
