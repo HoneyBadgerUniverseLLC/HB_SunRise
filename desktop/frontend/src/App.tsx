@@ -16,7 +16,7 @@ import {
 } from '../wailsjs/go/main/App'
 import type { ExtractionView, Progress } from './bindings'
 import { useVirtual } from './virtual'
-import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor, exactMinor, groupLedger, groupSplits, formatSourceAmount } from './ledger'
+import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor, formatMinorString, exactMinor, groupLedger, groupSplits, formatSourceAmount, skippedReasonRows, transferMatchSummary } from './ledger'
 import RawInspector from './Raw'
 import { IncomeVersusExpense, CategoryBars, CumulativeLine, monthlySeries, spendingByCategory, spendingByPayee } from './charts'
 import { accountHistory } from './history'
@@ -33,6 +33,17 @@ const FORMATS: { key: string; name: string }[] = [
 ]
 
 function amountOf(amount: string | number): string { const exact=exactMinor(amount); return exact===null ? "Unsafe amount" : formatMinor(exact) }
+
+const SKIPPED_REASON_LABELS: Record<string, string> = {
+  splitTotals: 'Split total rows (each split fragment is recovered as its own transaction)',
+  investments: 'Investment rows (no plain-ledger counterpart)',
+  noAmount: 'Rows with zero amount',
+  noSourceHandle: 'Rows without a source handle',
+  unreadableAmount: 'Rows with an unreadable amount',
+  noAccountOrDate: 'Rows without an account or date',
+  transferReceivingSide: 'Receiving sides of transfers (each transfer is kept once)',
+  transferWithoutAccount: 'Transfers whose receiving account is unknown',
+}
 
 const count = (value: number) => value.toLocaleString()
 
@@ -129,7 +140,7 @@ export default function App() {
       const path = await SaveFileDialog(exportKey)
       if (!path) return
       await Export(path, exportKey)
-      setExportNote(`Wrote ${path}`)
+      setExportNote(`Wrote ${path} · private manifest sidecar written`)
     } catch (err) {
       setExportNote(`Export failed: ${err}`)
     }
@@ -215,7 +226,8 @@ export default function App() {
   const splitGroups = useMemo(() => groupSplits(view?.splits ?? []), [view])
   const categoryGroups=useMemo(()=>groupLedger(view?.transactions??[], "category"),[view])
  const payeeGroups=useMemo(()=>groupLedger(view?.transactions??[], "payee"),[view])
- const allTotals=useMemo(()=>summarizeLedger(view?.transactions??[]),[view])
+ const skippedRows = useMemo(() => skippedReasonRows(view?.skippedBreakdown), [view])
+ const transferMatches = useMemo(() => transferMatchSummary(view?.transfers ?? []), [view])
  const diagnosticsEmpty =
     view === null || (view.diagnostics.CorruptRows === 0 && view.diagnostics.UnresolvedRows === 0 && view.diagnostics.CorruptDefinitions === 0 && view.diagnostics.UnknownCatalogEntries === 0 && view.diagnostics.RowAliases === 0)
 
@@ -317,7 +329,7 @@ export default function App() {
               <div>
                 <h1>{view.file.name}</h1>
                 <p className="muted">
-                  {humanSize(view.file.size)} · extracted in {view.elapsed} · {count(view.skipped)} rows excluded
+                  {humanSize(view.file.size)} · extracted in {view.elapsed} · {count(view.skipped)} source rows excluded from the recovered ledger
                 </p>
               </div>
               <div className="filebar-actions">
@@ -353,14 +365,18 @@ export default function App() {
                   <h2>Extraction overview</h2>
                   <div className="metrics">
                     <div className="metric"><span>Accounts</span><strong>{count(view.accounts.length)}</strong></div>
-                    <div className="metric"><span>Transactions</span><strong>{count(view.transactions.length)}</strong></div>
-                    <div className="metric"><span>Rows left out</span><strong>{count(view.skipped)}</strong></div>
+                    <div className="metric"><span>Recovered transactions</span><strong>{count(view.transactions.length)}</strong></div>
+                    <div className="metric"><span>Excluded source rows</span><strong>{count(view.skipped)}</strong></div>
                   </div>
                 </div>
                 <div className="card">
-                  <h2>Excluded rows</h2>
-                  <p className="muted small">Source rows excluded from the transaction extraction.</p>
-                  {view.skipped > 0 ? <ul className="reason-list">{view.skippedReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : <p>No rows excluded.</p>}
+                  <h2>Excluded source rows</h2>
+                  <p className="muted small">Source rows counted while decoding that are not part of the recovered transaction list. They are reported by reason and are not included in recovered rows or calculated totals.</p>
+                  {skippedRows.length > 0
+                    ? <ul className="reason-list">{skippedRows.map(row => <li key={row.key}>{SKIPPED_REASON_LABELS[row.key] ?? row.key}: {count(row.count)}</li>)}</ul>
+                    : view.skippedReasons.length > 0
+                      ? <ul className="reason-list">{view.skippedReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+                      : <p>No rows excluded.</p>}
                 </div>
                 <div className="card">
                   <h2>Validation findings</h2>
@@ -436,7 +452,7 @@ export default function App() {
                 </div>
                 {ledgerFilter.from && ledgerFilter.through && ledgerFilter.from > ledgerFilter.through && <p className="warn">The start date is after the end date.</p>}
                 <p className="muted small">Account filtering includes transfers into or out of the account. Amounts are source-row amounts, not account balances. The main Export button writes the entire extraction.</p>
- <button className="secondary filtered-export" disabled={!transactions.length || !["csv","tsv","json"].includes(exportKey)} onClick={async()=>{try{const path=await SaveFileDialog(exportKey);if(path){await ExportFiltered(path,exportKey,view.file.sha256,transactions.map(t=>t.index));setExportNote("Filtered export and manifest written.")}}catch(err){setExportNote("Export failed: "+err)}}}>Export filtered rows ({transactions.length})</button>
+ <button className="secondary filtered-export" disabled={!transactions.length || !["csv","tsv","json"].includes(exportKey)} onClick={async()=>{try{const path=await SaveFileDialog(exportKey);if(path){await ExportFiltered(path,exportKey,view.file.sha256,transactions.map(t=>t.index));setExportNote(`Filtered export and manifest written for source SHA-256 ${view.file.sha256.slice(0, 12)}…`)}}catch(err){setExportNote("Export failed: "+err)}}}>Export filtered rows ({transactions.length})</button>
                 <div className="card">
                   <h2>Filtered cash flow (excluding transfers)</h2>
                   {ledgerTotals.length === 0 && <p className="muted">No income or expense rows in this selection.</p>}
@@ -548,7 +564,7 @@ export default function App() {
             {tab === 'transfers' && (
               <section className="table-wrap">
                 <p className="muted">
-                  {view.transfers.length} transfers. A receiving amount is inferred from matching source rows. Ambiguous or missing matches remain unknown.
+                  {transferMatches.total} transfers in recovered source rows · {transferMatches.matched} receiving amounts inferred from matching source rows · {transferMatches.unknown} unknown. Inferred amounts are heuristic evidence, not proof of the receiving amount; ambiguous or missing matches remain unknown.
                 </p>
                 <table>
                   <thead>
@@ -556,8 +572,8 @@ export default function App() {
                       <th>Date</th>
                       <th>From</th>
                       <th>To</th>
-                      <th className="amount">Amount</th>
-                      <th className="amount">Received</th>
+                      <th className="amount">Amount (source row)</th>
+                      <th className="amount">Received (inferred match)</th>
                       <th>Match</th>
                       <th>Memo</th>
                     </tr>
@@ -616,6 +632,10 @@ export default function App() {
             {tab === 'reports' && (
               <section className="grid">
                 <div className="card wide">
+                  <h2>Report scope</h2>
+                  <p className="muted small">Recovered source values come from the transactions decoded from this file. The charts below are calculated per source currency from those recovered transactions only; transfers and inferred transfer matches are excluded from cash flow and no exchange rate is inferred.</p>
+                </div>
+                <div className="card wide">
                   <h2>Income versus expenses</h2>
                   <label>Report currency <select value={selectedCurrency} onChange={e => setReportCurrency(e.target.value)}>
                     {currencies.map(currency => <option key={currency} value={currency}>{currency || 'Unknown currency'}</option>)}
@@ -669,9 +689,16 @@ export default function App() {
                   </>}
                   {diagnosticNote && <p role="status" className="muted">{diagnosticNote}</p>}
                 </div>
+                <div className="card">
+                  <h2>Recovered rows and excluded source rows</h2>
+                  <p className="muted small">Recovered source transactions are the rows preserved in the extracted ledger. Excluded source rows are counted separately by reason and are not part of the recovered rows or calculated totals.</p>
+                  {skippedRows.length > 0
+                    ? <ul className="reason-list">{skippedRows.map(row => <li key={row.key}>{SKIPPED_REASON_LABELS[row.key] ?? row.key}: {count(row.count)}</li>)}</ul>
+                    : <p className="muted">No source rows excluded.</p>}
+                </div>
                 <div className="summary-strip">
                   <span>
-                    <strong>{view.validationSummary.transactionCount}</strong> transactions
+                    <strong>{view.validationSummary.transactionCount}</strong> recovered transactions
                   </span>
                   <span>
                     <strong>{view.validationSummary.incomeCount}</strong> income
@@ -682,9 +709,6 @@ export default function App() {
                   <span>
                     <strong>{view.validationSummary.transferCount}</strong> transfers
                   </span>
-                  <span className="mono">
-                    {allTotals.map(t=><span key={t.currency}>{t.currency || 'Unknown'}: {t.valid ? `in ${formatMinor(t.income)} · out ${formatMinor(t.expense)}` : 'unavailable'}; </span>)}
-                  </span>
                   {view.validationSummary.earliest && (
                     <span className="mono">
                       {view.validationSummary.earliest} → {view.validationSummary.latest}
@@ -692,7 +716,15 @@ export default function App() {
                   )}
                 </div>
                 <p className="muted small">
-                  Counts and totals are calculated from the transactions this file holds; they are not Money account balances.
+                  Calculated per-currency totals from recovered source transactions (income and expense only; transfers excluded):
+                </p>
+                <p className="mono">
+                  {view.validationSummary.currencyTotals.length > 0
+                    ? view.validationSummary.currencyTotals.map(t => <span key={t.currency}>{t.currency || 'Unknown currency'}: income {formatMinorString(t.income) ?? 'unavailable'} · expense {formatMinorString(t.expense) ?? 'unavailable'}; </span>)
+                    : <span>No income or expense totals.</span>}
+                </p>
+                <p className="muted small">
+                  Inferred transfer matches (heuristic, not proof): {transferMatches.matched} of {transferMatches.total} transfers matched, {transferMatches.unknown} unknown. Counts and totals are calculated from the recovered transactions this file holds; they are not Money account balances.
                 </p>
                 {view.validation.length === 0 && <p className="muted">Validation found nothing to report.</p>}
                 {view.validation.map((finding, index) => (

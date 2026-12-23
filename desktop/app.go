@@ -90,10 +90,32 @@ type extractionView struct {
 	Splits            []splitView                  `json:"splits"`
 	Skipped           int                          `json:"skipped"`
 	SkippedReasons    []string                     `json:"skippedReasons"`
+	SkippedBreakdown  skippedBreakdownView         `json:"skippedBreakdown"`
 	Diagnostics       msmoney.ExtractedDiagnostics `json:"diagnostics"`
 	Validation        []findingView                `json:"validation"`
 	ValidationSummary validationSummaryView        `json:"validationSummary"`
 	Elapsed           string                       `json:"elapsed"`
+}
+
+// skippedBreakdownView carries safe, structured counts of source rows that
+// were excluded from the recovered transaction list, one field per reason.
+type skippedBreakdownView struct {
+	SplitTotals            int `json:"splitTotals"`
+	Investments            int `json:"investments"`
+	NoAmount               int `json:"noAmount"`
+	NoSourceHandle         int `json:"noSourceHandle"`
+	UnreadableAmount       int `json:"unreadableAmount"`
+	NoAccountOrDate        int `json:"noAccountOrDate"`
+	TransferReceivingSide  int `json:"transferReceivingSide"`
+	TransferWithoutAccount int `json:"transferWithoutAccount"`
+}
+
+// currencyTotalView is a calculated income/expense total for one source
+// currency, expressed as exact decimal strings so large values stay exact.
+type currencyTotalView struct {
+	Currency string `json:"currency"`
+	Income   string `json:"income"`
+	Expense  string `json:"expense"`
 }
 
 // categorySummaryView aggregates the transactions of one category path.
@@ -115,14 +137,16 @@ type payeeSummaryView struct {
 // validationSummaryView carries the report's calculated counts and totals for
 // the validation workspace.
 type validationSummaryView struct {
-	TransactionCount int    `json:"transactionCount"`
-	IncomeCount      int    `json:"incomeCount"`
-	ExpenseCount     int    `json:"expenseCount"`
-	TransferCount    int    `json:"transferCount"`
-	IncomeTotal      int64  `json:"incomeTotal,string"`
-	ExpenseTotal     int64  `json:"expenseTotal,string"`
-	Earliest         string `json:"earliest"`
-	Latest           string `json:"latest"`
+	TransactionCount  int                 `json:"transactionCount"`
+	IncomeCount       int                 `json:"incomeCount"`
+	ExpenseCount      int                 `json:"expenseCount"`
+	TransferCount     int                 `json:"transferCount"`
+	IncomeTotal       int64               `json:"incomeTotal,string"`
+	ExpenseTotal      int64               `json:"expenseTotal,string"`
+	CurrencyTotals    []currencyTotalView `json:"currencyTotals"`
+	TotalsUnavailable bool                `json:"totalsUnavailable"`
+	Earliest          string              `json:"earliest"`
+	Latest            string              `json:"latest"`
 }
 
 // transferView is one transfer as the window shows it, with both sides.
@@ -288,9 +312,19 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 		Splits:         make([]splitView, 0),
 		Skipped:        extracted.Skipped.Total(),
 		SkippedReasons: extracted.Skipped.Reasons(),
-		Diagnostics:    extracted.Diagnostics,
-		Validation:     make([]findingView, 0, len(report.Findings)),
-		Elapsed:        time.Since(start).Round(time.Millisecond).String(),
+		SkippedBreakdown: skippedBreakdownView{
+			SplitTotals:            extracted.Skipped.SplitTotals,
+			Investments:            extracted.Skipped.Investments,
+			NoAmount:               extracted.Skipped.NoAmount,
+			NoSourceHandle:         extracted.Skipped.NoSourceHandle,
+			UnreadableAmount:       extracted.Skipped.UnreadableAmount,
+			NoAccountOrDate:        extracted.Skipped.NoAccountOrDate,
+			TransferReceivingSide:  extracted.Skipped.TransferReceivingSide,
+			TransferWithoutAccount: extracted.Skipped.TransferWithoutAccount,
+		},
+		Diagnostics: extracted.Diagnostics,
+		Validation:  make([]findingView, 0, len(report.Findings)),
+		Elapsed:     time.Since(start).Round(time.Millisecond).String(),
 	}
 
 	for _, account := range extracted.Accounts {
@@ -404,12 +438,22 @@ func buildExtractionView(path string, data []byte, extracted *msmoney.ExtractedD
 	sort.Slice(view.Payees, func(left, right int) bool { return view.Payees[left].Name < view.Payees[right].Name })
 
 	view.ValidationSummary = validationSummaryView{
-		TransactionCount: report.Summary.TransactionCount,
-		IncomeCount:      report.Summary.IncomeCount,
-		ExpenseCount:     report.Summary.ExpenseCount,
-		TransferCount:    report.Summary.TransferCount,
-		IncomeTotal:      report.Summary.IncomeTotal,
-		ExpenseTotal:     report.Summary.ExpenseTotal,
+		TransactionCount:  report.Summary.TransactionCount,
+		IncomeCount:       report.Summary.IncomeCount,
+		ExpenseCount:      report.Summary.ExpenseCount,
+		TransferCount:     report.Summary.TransferCount,
+		IncomeTotal:       report.Summary.IncomeTotal,
+		ExpenseTotal:      report.Summary.ExpenseTotal,
+		CurrencyTotals:    make([]currencyTotalView, 0, len(report.Summary.CurrencyTotals)),
+		TotalsUnavailable: report.Summary.TotalsUnavailable,
+	}
+
+	for _, total := range report.Summary.CurrencyTotals {
+		view.ValidationSummary.CurrencyTotals = append(view.ValidationSummary.CurrencyTotals, currencyTotalView{
+			Currency: total.Currency,
+			Income:   total.Income,
+			Expense:  total.Expense,
+		})
 	}
 
 	if !report.Summary.Earliest.IsZero() {

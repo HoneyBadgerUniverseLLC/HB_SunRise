@@ -24,4 +24,13 @@ func TestReadLimit(t *testing.T) {
 	if _, e := Read(filepath.Dir(p)); e == nil {
 		t.Fatal("accepted directory")
 	}
+	if _, e := Read(filepath.Join(t.TempDir(), "missing.mny")); e == nil {
+		t.Fatal("accepted missing source")
+	}
+	for _, invalid := range []string{"not-a-number", "0", "-1", "999999999999"} {
+		t.Setenv("HB_SUNRISE_MAX_SOURCE_BYTES", invalid)
+		if _, e := Read(p); e == nil {
+			t.Fatalf("accepted invalid HB_SUNRISE_MAX_SOURCE_BYTES=%q", invalid)
+		}
+	}
 }

@@ -7,8 +7,9 @@ Recover and inspect historical Microsoft Money data with the free, open-source H
 ## What it does
 
 - Open supported `.mny` data files and `.mbf` backups without modifying the original file.
-- Browse recovered accounts and transactions; review validation findings, skipped records and extraction diagnostics.
-- Export to six formats: CSV, TSV, Farthing Register-ready CSV (Honey Ledger-compatible), Excel (.xlsx), JSON and QIF.
+- Browse recovered accounts and transactions; review validation findings, excluded source rows by structured reason and extraction diagnostics.
+- Export to six frozen formats: CSV, TSV, Farthing Register-ready CSV (Honey Ledger-compatible), Excel (.xlsx), JSON and QIF. Reports keep recovered source values, heuristic transfer-receiving matches and calculated per-currency totals distinct; no exchange rates are inferred.
+- Write a private provenance sidecar with source/export SHA-256, skipped reasons, decoder counts and transfer-match status.
 - Process files locally, offline, without accounts, telemetry or cloud uploads.
 - Use the desktop application or the command-line interface for scripted and interactive extraction.
 

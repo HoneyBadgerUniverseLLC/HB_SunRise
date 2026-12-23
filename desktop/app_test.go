@@ -5,6 +5,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"github.com/James-HoneyBadger/hb-sunrise/pkg/converters/msmoney"
 	"os"
@@ -128,5 +130,94 @@ func TestTransactionWireAndFilteredExport(t *testing.T) {
 	}
 	if err = a.ExportFiltered(filepath.Join(t.TempDir(), "duplicate.csv"), "csv", view.File.Sha256, []int{1, 1}); err == nil {
 		t.Fatal("accepted repeated index")
+	}
+}
+
+func TestFilteredExportFormatsManifestAndRejections(t *testing.T) {
+	day := time.Date(2024, 3, 5, 0, 0, 0, 0, time.UTC)
+	data := &msmoney.ExtractedData{
+		Accounts: []msmoney.ExtractedAccount{{Name: "Checking", Currency: "USD"}},
+		Transactions: []msmoney.ExtractedTransaction{
+			{Time: day, Type: msmoney.ExtractedTypeExpense, Account: "Checking", Currency: "USD", Amount: 125, Memo: "first", SourceHandle: 10, SourceAmount: -12500, Payee: "Cafe"},
+			{Time: day, Type: msmoney.ExtractedTypeIncome, Account: "Checking", Currency: "USD", Amount: 250, Memo: "excluded", SourceHandle: 11, SourceAmount: 25000, Payee: "Employer"},
+			{Time: day, Type: msmoney.ExtractedTypeExpense, Account: "Checking", Currency: "USD", Amount: 375, Memo: "third", SourceHandle: 12, SourceAmount: -37500, Payee: "Shop"},
+		},
+	}
+	source := []byte("synthetic source bytes")
+	view := buildExtractionView("source.mny", source, data, msmoney.ValidateTransactions(data), time.Now())
+	app := NewApp()
+	app.session = view
+	app.extracted = data
+
+	for _, key := range []string{"csv", "tsv", "json"} {
+		path := filepath.Join(t.TempDir(), "filtered."+key)
+		if err := app.ExportFiltered(path, key, view.File.Sha256, []int{0, 2}); err != nil {
+			t.Fatalf("%s filtered export: %v", key, err)
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := string(body)
+		if !strings.Contains(text, "first") || !strings.Contains(text, "third") || strings.Contains(text, "excluded") {
+			t.Fatalf("%s filtered rows incorrect: %s", key, text)
+		}
+		manifestBody, err := os.ReadFile(path + ".manifest.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var manifest struct {
+			Filtered     *bool  `json:"filteredExport"`
+			SourceSHA256 string `json:"sourceSha256"`
+			ExportSHA256 string `json:"exportSha256"`
+			Records      []struct {
+				Handle string `json:"sourceTransactionHandle"`
+			} `json:"extractedRecords"`
+		}
+		if err := json.Unmarshal(manifestBody, &manifest); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(body)
+		if manifest.Filtered == nil || !*manifest.Filtered || manifest.SourceSHA256 != view.File.Sha256 || manifest.ExportSHA256 != hex.EncodeToString(sum[:]) {
+			t.Fatalf("%s manifest scope or hashes incorrect: %+v", key, manifest)
+		}
+		if len(manifest.Records) != 2 || manifest.Records[0].Handle != "10" || manifest.Records[1].Handle != "12" {
+			t.Fatalf("%s manifest records = %+v", key, manifest.Records)
+		}
+	}
+
+	for _, key := range []string{"honeyledger", "xlsx", "qif"} {
+		path := filepath.Join(t.TempDir(), "unsupported."+key)
+		err := app.ExportFiltered(path, key, view.File.Sha256, []int{0})
+		if err == nil || !strings.Contains(err.Error(), "CSV, TSV and JSON only") {
+			t.Fatalf("%s filtered export error = %v", key, err)
+		}
+		if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+			t.Fatalf("%s filtered export created a file", key)
+		}
+	}
+
+	if err := app.ExportFiltered(filepath.Join(t.TempDir(), "bad.csv"), "csv", "wrong", []int{0}); err == nil {
+		t.Fatal("accepted stale source hash")
+	}
+	if err := app.ExportFiltered(filepath.Join(t.TempDir(), "duplicate.csv"), "csv", view.File.Sha256, []int{0, 0}); err == nil {
+		t.Fatal("accepted repeated index")
+	}
+	if err := app.ExportFiltered(filepath.Join(t.TempDir(), "empty.csv"), "csv", view.File.Sha256, nil); err == nil {
+		t.Fatal("accepted empty selection")
+	}
+	if err := app.ExportFiltered(filepath.Join(t.TempDir(), "range.csv"), "csv", view.File.Sha256, []int{3}); err == nil {
+		t.Fatal("accepted out-of-range index")
+	}
+
+	existingPath := filepath.Join(t.TempDir(), "existing.csv")
+	if err := os.WriteFile(existingPath, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ExportFiltered(existingPath, "csv", view.File.Sha256, []int{0}); err == nil {
+		t.Fatal("overwrote existing export")
+	}
+	if body, err := os.ReadFile(existingPath); err != nil || string(body) != "keep" {
+		t.Fatalf("existing export changed: %q %v", body, err)
 	}
 }

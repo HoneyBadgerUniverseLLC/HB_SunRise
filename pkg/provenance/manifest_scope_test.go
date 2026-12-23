@@ -98,3 +98,42 @@ func TestManifestFilteredScope(t *testing.T) {
 		}
 	}
 }
+
+func TestManifestRecordsSkippedReasonsAndTransferMatches(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.csv")
+	if err := os.WriteFile(path, []byte("date,amount\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	data := &msmoney.ExtractedData{
+		Skipped: msmoney.SkippedBreakdown{SplitTotals: 1, Investments: 2, TransferReceivingSide: 1},
+		Transactions: []msmoney.ExtractedTransaction{
+			{SourceHandle: 1, Type: msmoney.ExtractedTypeTransfer, TransferAccount: "Savings", TransferCurrency: "USD", TransferAmount: 10000},
+			{SourceHandle: 2, Type: msmoney.ExtractedTypeTransfer, TransferAccount: "Euro", TransferCurrency: "EUR"},
+			{SourceHandle: 3, Type: msmoney.ExtractedTypeExpense},
+		},
+	}
+	if err := WriteScoped(path, "source-hash", "test", data, true); err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(path + ".manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		SkippedReasons  []string `json:"skippedReasons"`
+		TransferMatches struct {
+			Total      int `json:"total"`
+			Matched    int `json:"matched"`
+			Unresolved int `json:"unresolved"`
+		} `json:"transferMatches"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.SkippedReasons) != 3 {
+		t.Fatalf("skipped reasons = %+v", doc.SkippedReasons)
+	}
+	if doc.TransferMatches.Total != 2 || doc.TransferMatches.Matched != 1 || doc.TransferMatches.Unresolved != 1 {
+		t.Fatalf("transfer matches = %+v", doc.TransferMatches)
+	}
+}

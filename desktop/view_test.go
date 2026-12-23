@@ -4,6 +4,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -170,5 +172,62 @@ func TestBuildExtractionViewAccountFlagsAndSummary(t *testing.T) {
 
 	if summary.ExpenseTotal != 5000 {
 		t.Errorf("expense total = %d, want 5000", summary.ExpenseTotal)
+	}
+}
+
+func TestBuildExtractionViewStructuredSkippedAndCalculatedTotals(t *testing.T) {
+	view := buildTestView(t)
+
+	if view.Skipped != 3 || view.SkippedBreakdown != (skippedBreakdownView{SplitTotals: 1, Investments: 1, TransferReceivingSide: 1}) {
+		t.Fatalf("skipped = %d %+v, want 3 with split total, investment and receiving side", view.Skipped, view.SkippedBreakdown)
+	}
+
+	if len(view.ValidationSummary.CurrencyTotals) != 1 {
+		t.Fatalf("currency totals = %+v", view.ValidationSummary.CurrencyTotals)
+	}
+
+	total := view.ValidationSummary.CurrencyTotals[0]
+
+	if total.Currency != "USD" || total.Income != "0" || total.Expense != "5000" {
+		t.Fatalf("calculated USD total = %+v, want income 0 expense 5000", total)
+	}
+
+	wire, err := json.Marshal(view)
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text := string(wire)
+
+	for _, field := range []string{`"skippedBreakdown":{"splitTotals":1`, `"currencyTotals":[{"currency":"USD","income":"0","expense":"5000"}]`} {
+		if !strings.Contains(text, field) {
+			t.Errorf("wire view missing %s", field)
+		}
+	}
+}
+
+func TestBuildExtractionViewMixedCurrencyTotalsStaySeparate(t *testing.T) {
+	day := time.Date(2024, 3, 5, 0, 0, 0, 0, time.UTC)
+	data := &msmoney.ExtractedData{
+		Accounts: []msmoney.ExtractedAccount{{Name: "Dollars", Currency: "USD"}, {Name: "Euros", Currency: "EUR"}},
+		Transactions: []msmoney.ExtractedTransaction{
+			{Time: day, Type: msmoney.ExtractedTypeIncome, Account: "Dollars", Currency: "USD", Amount: 9223372036854775807},
+			{Time: day, Type: msmoney.ExtractedTypeExpense, Account: "Euros", Currency: "EUR", Amount: 123},
+		},
+	}
+	view := buildExtractionView("mixed.mny", []byte("source"), data, msmoney.ValidateTransactions(data), time.Now())
+
+	if len(view.ValidationSummary.CurrencyTotals) != 2 {
+		t.Fatalf("currency totals = %+v", view.ValidationSummary.CurrencyTotals)
+	}
+
+	if view.ValidationSummary.CurrencyTotals[0] != (currencyTotalView{Currency: "EUR", Income: "0", Expense: "123"}) ||
+		view.ValidationSummary.CurrencyTotals[1] != (currencyTotalView{Currency: "USD", Income: "9223372036854775807", Expense: "0"}) {
+		t.Fatalf("currency totals = %+v", view.ValidationSummary.CurrencyTotals)
+	}
+
+	if !view.ValidationSummary.TotalsUnavailable || view.ValidationSummary.IncomeTotal != 0 || view.ValidationSummary.ExpenseTotal != 0 {
+		t.Fatalf("legacy mixed-currency totals should be unavailable, got %+v", view.ValidationSummary)
 	}
 }

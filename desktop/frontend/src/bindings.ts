@@ -88,6 +88,23 @@ export interface DiagnosticsView {
   Samples: string[]
 }
 
+export interface SkippedBreakdownView {
+  splitTotals: number
+  investments: number
+  noAmount: number
+  noSourceHandle: number
+  unreadableAmount: number
+  noAccountOrDate: number
+  transferReceivingSide: number
+  transferWithoutAccount: number
+}
+
+export interface CurrencyTotalView {
+  currency: string
+  income: string
+  expense: string
+}
+
 export interface ExtractionView {
   file: FileInfo
   accounts: AccountView[]
@@ -98,6 +115,7 @@ export interface ExtractionView {
   splits: SplitView[]
   skipped: number
   skippedReasons: string[]
+  skippedBreakdown: SkippedBreakdownView
   diagnostics: DiagnosticsView
   validation: FindingView[]
   validationSummary: ValidationSummaryView
@@ -118,6 +136,8 @@ export interface ValidationSummaryView {
   transferCount: number
   incomeTotal: string
   expenseTotal: string
+  currencyTotals: CurrencyTotalView[]
+  totalsUnavailable: boolean
   earliest: string
   latest: string
 }

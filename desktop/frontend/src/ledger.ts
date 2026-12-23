@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: 2020-2026 Honey Badger Universe LLC
 // SPDX-License-Identifier: GPL-3.0-or-later
-import type { SplitView, TransactionView } from './bindings'
+import type { SkippedBreakdownView, SplitView, TransactionView, TransferView } from './bindings'
 
 export interface LedgerFilter {
   query: string
@@ -105,4 +105,41 @@ export function formatSourceAmount(value: string): string {
   if (exact === null) return 'Unreadable source amount'
   const abs = exact < 0n ? -exact : exact
   return (exact < 0n ? '-' : '') + (abs / 10000n).toString() + '.' + (abs % 10000n).toString().padStart(4, '0')
+}
+
+// Structured excluded-row counts, in a fixed order. Only non-zero reasons are
+// returned so the overview and validation workspaces show the same list.
+export interface SkippedReasonRow {
+  key: keyof SkippedBreakdownView
+  count: number
+}
+
+const skippedReasonOrder: (keyof SkippedBreakdownView)[] = [
+  'splitTotals',
+  'investments',
+  'noAmount',
+  'noSourceHandle',
+  'unreadableAmount',
+  'noAccountOrDate',
+  'transferReceivingSide',
+  'transferWithoutAccount',
+]
+
+export function skippedReasonRows(breakdown: SkippedBreakdownView | undefined): SkippedReasonRow[] {
+  if (!breakdown) return []
+  return skippedReasonOrder
+    .map(key => ({ key, count: breakdown[key] ?? 0 }))
+    .filter(row => row.count > 0)
+}
+
+export function formatMinorString(value: string): string | null {
+  const exact = exactMinor(value)
+  return exact === null ? null : formatMinor(exact)
+}
+
+// Receiving amounts of transfers are inferred by matching source rows; the
+// count keeps inferred matches separate from recovered source values.
+export function transferMatchSummary(transfers: TransferView[]): { total: number; matched: number; unknown: number } {
+  const matched = transfers.filter(transfer => transfer.matched).length
+  return { total: transfers.length, matched, unknown: transfers.length - matched }
 }

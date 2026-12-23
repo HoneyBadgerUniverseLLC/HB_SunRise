@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor, groupSplits, formatSourceAmount } from '../src/ledger.ts'
+import { filterLedger, summarizeLedger, emptyLedgerFilter, formatMinor, formatMinorString, groupSplits, formatSourceAmount, skippedReasonRows, transferMatchSummary } from '../src/ledger.ts'
 
 const row = (changes = {}) => ({ time:'2026-01-10', type:'Expense', account:'Checking', currency:'USD', amount:125, transferAccount:'', transferAmount:0, category:'Food', subCategory:'', memo:'Morning coffee', payee:'Cafe', split:false, ...changes })
 test('account includes incoming transfers once and dates are inclusive', () => {
@@ -67,4 +67,21 @@ test('split grouping preserves each physical source fragment and unknown parents
   assert.equal(groups.flatMap(g=>g.fragments).length, fragments.length)
   assert.equal(formatSourceAmount('-500009'), '-50.0009')
   assert.equal(formatSourceAmount('9223372036854775807'), '922337203685477.5807')
+})
+
+test('structured skipped reasons keep counts by reason and omit zero rows', () => {
+  const breakdown = { splitTotals: 2, investments: 0, noAmount: 1, noSourceHandle: 0, unreadableAmount: 0, noAccountOrDate: 0, transferReceivingSide: 3, transferWithoutAccount: 0 }
+  assert.deepEqual(skippedReasonRows(breakdown), [
+    { key: 'splitTotals', count: 2 },
+    { key: 'noAmount', count: 1 },
+    { key: 'transferReceivingSide', count: 3 },
+  ])
+  assert.deepEqual(skippedReasonRows(undefined), [])
+})
+
+test('currency totals format exact bridge strings and transfer matches stay explicit', () => {
+  assert.equal(formatMinorString('9223372036854775809'), '92233720368547758.09')
+  assert.equal(formatMinorString('not-a-number'), null)
+  const transfers = [{ matched: true }, { matched: false }, { matched: true }]
+  assert.deepEqual(transferMatchSummary(transfers), { total: 3, matched: 2, unknown: 1 })
 })
