@@ -4,7 +4,7 @@ HB SunRise reads local historical financial archives. It does not require a
 network connection, account, or hosted service. The original archive is not
 modified.
 
-Report security issues privately to james@amiga-fan.net or through GitHub
+Report security issues privately to james@honeybadgeruniverse.com or through GitHub
 private vulnerability reporting if enabled. Do not attach real financial
 records to public issues. Use a synthetic or redacted reproduction.
 
