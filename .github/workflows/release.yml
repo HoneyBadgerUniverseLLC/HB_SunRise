@@ -38,7 +38,7 @@ jobs:
         run: ./dist/hb-sunrise-linux-amd64 -version
 
       - name: Upload binaries
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cli
           path: dist/*
@@ -129,7 +129,7 @@ jobs:
           ditto -c -k --keepParent "$app" "dist/hb-sunrise-desktop-${{ matrix.name }}.zip"
 
       - name: Upload desktop application
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.name }}
           path: dist/*
@@ -145,7 +145,7 @@ jobs:
       contents: write
     steps:
       - name: Download binaries and desktop applications
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: "*"
           merge-multiple: true
@@ -155,7 +155,7 @@ jobs:
         run: (cd dist && sha256sum hb-sunrise-* > SHA256SUMS.txt)
 
       - name: Stage binaries and checksums for release verification
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           draft: true
           files: |
